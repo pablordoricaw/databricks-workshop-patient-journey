@@ -3,6 +3,7 @@
 import os
 import re
 import sys
+from datetime import datetime
 
 import pytest
 
@@ -475,82 +476,190 @@ def test_a_lab_object_is_yours_only_with_the_lab_tag_your_prefix_and_you_as_crea
     assert lh.is_lab_object_of(tags, creator, JANE) is mine
 
 
-# lab.check(): each layer's row counts against the expected counts, stopping at the first table that is off.
+# lab.check(): each layer's row counts against the expected counts, then the exercises the counts can't see (silver's
+# expectations and the patient history's start times), stopping at the first layer that is off.
 
 BEFORE = lh.EXPECTED_COUNTS["before_change_batch"]
 AFTER = lh.EXPECTED_COUNTS["after_change_batch"]
+BASE_FILES_TIME = datetime(2026, 12, 1, 22, 58, 13)
+CHANGE_BATCH_TIME = datetime(2026, 12, 1, 23, 20, 4)
 
 
-def test_check_reports_every_layer_ok_when_every_count_is_expected():
-    for counts, loaded in ((BEFORE, False), (AFTER, True)):
-        lines = lh.check_layers(dict(counts), change_batch_loaded=loaded)
+def solved(loaded=False):
+    """What lab.check() finds on a solved pipeline: the inputs of check_layers, before or after the change batch."""
+    file_times = {BASE_FILES_TIME, CHANGE_BATCH_TIME} if loaded else {BASE_FILES_TIME}
+    return {
+        "counts": dict(AFTER if loaded else BEFORE),
+        "expectations": {table: set(names) for table, names in lh.EXPECTED_EXPECTATIONS.items()},
+        "start_times": set(file_times),
+        "file_times": file_times,
+    }
+
+
+def check(loaded=False, **changed):
+    """check_layers on a solved pipeline with some of its inputs changed."""
+    return lh.check_layers(change_batch_loaded=loaded, **{**solved(loaded), **changed})
+
+
+def test_check_reports_every_layer_ok_on_a_solved_pipeline():
+    for loaded in (False, True):
+        lines = check(loaded)
         assert [line.split(":")[0] for line in lines] == ["bronze", "silver", "gold"]
         assert all(line.endswith(": OK") for line in lines), lines
 
 
 def test_check_names_the_first_table_that_is_off_with_its_counts_and_a_hint():
-    lines = lh.check_layers({**BEFORE, "patients_silver": 23_461}, change_batch_loaded=False)
+    lines = check(counts={**BEFORE, "patients_silver": 23_461})
     assert lines[0] == "bronze: OK"
     assert lines[1].startswith("silver: patients_silver has 23,461 rows, expected 23,453: is valid_gender dropping")
     assert lines[2] == "gold: not checked until silver is right"
 
 
 def test_check_gives_a_different_hint_for_too_few_rows():
-    too_many = lh.check_layers({**BEFORE, "patients_silver": 23_461}, change_batch_loaded=False)[1]
-    too_few = lh.check_layers({**BEFORE, "patients_silver": 23_000}, change_batch_loaded=False)[1]
+    too_many = check(counts={**BEFORE, "patients_silver": 23_461})[1]
+    too_few = check(counts={**BEFORE, "patients_silver": 23_000})[1]
     assert too_many != too_few and "only warn" in too_few
 
 
 def test_check_stops_at_the_first_layer_even_when_later_ones_are_off_too():
     # An empty patient history (the AUTO CDC flow still a stub) also empties gold: silver is the one to fix.
-    lines = lh.check_layers({**BEFORE, "patients_scd2": 0, "patients_conditions": 0, "active_conditions_summary": 0},
-                            change_batch_loaded=False)
+    lines = check(counts={**BEFORE, "patients_scd2": 0, "patients_conditions": 0, "active_conditions_summary": 0},
+                  start_times=set())
     assert lines[1].startswith("silver: patients_scd2 has 0 rows, expected 23,453: is the AUTO CDC flow")
     assert lines[2] == "gold: not checked until silver is right"
 
 
 def test_check_reminds_you_a_fixed_streaming_table_needs_a_full_refresh_but_not_for_a_materialized_view():
-    silver = lh.check_layers({**BEFORE, "patients_silver": 23_461}, change_batch_loaded=False)[1]
-    gold = lh.check_layers({**BEFORE, "active_conditions_summary": 1_221_626}, change_batch_loaded=False)[2]
+    silver = check(counts={**BEFORE, "patients_silver": 23_461})[1]
+    gold = check(counts={**BEFORE, "active_conditions_summary": 1_221_626})[2]
     assert "lab.run_job(full_refresh=True)" in silver
     assert "full" not in gold and gold.startswith("gold: active_conditions_summary has 1,221,626 rows, expected 26,471")
 
 
 def test_check_after_the_change_batch_still_tells_you_to_run_a_full_refresh():
     # The patient history is sequenced by when each file arrived, so a full refresh after the change batch keeps it.
-    after = lh.check_layers({**AFTER, "patients_silver": AFTER["patients_silver"] + 8}, change_batch_loaded=True)[1]
-    before = lh.check_layers({**BEFORE, "patients_silver": BEFORE["patients_silver"] + 8}, change_batch_loaded=False)[1]
+    after = check(True, counts={**AFTER, "patients_silver": AFTER["patients_silver"] + 8})[1]
+    before = check(counts={**BEFORE, "patients_silver": BEFORE["patients_silver"] + 8})[1]
     assert "lab.run_job(full_refresh=True)" in after and "facilitator" not in after
     assert after.split(": is ")[1] == before.split(": is ")[1]  # the same hint and refresh note
 
 
 def test_check_says_which_table_does_not_exist_yet():
-    lines = lh.check_layers({**BEFORE, "patients_bronze": None}, change_batch_loaded=False)
+    lines = check(counts={**BEFORE, "patients_bronze": None})
     assert lines[0].startswith("bronze: patients_bronze doesn't exist yet: run the job")
     assert lines[1:] == ["silver: not checked until bronze is right", "gold: not checked until bronze is right"]
 
 
-class FakeSpark:
-    """spark.table(name).count() over a dict of row counts; a missing table raises like Spark does."""
+def test_check_says_silver_is_missing_the_warning_the_counts_cant_see():
+    expectations = solved()["expectations"]
+    lines = check(expectations={**expectations, "patients_silver": expectations["patients_silver"] - {"valid_lifespan"}})
+    assert lines[0] == "bronze: OK"
+    assert lines[1].startswith("silver: patients_silver doesn't have the expectation valid_lifespan: ")
+    assert "death date before the birth date" in lines[1] and "(expect)" in lines[1]
+    assert "full_refresh" not in lines[1]  # an expectation shows on the next run of any kind
+    assert lines[2] == "gold: not checked until silver is right"
 
-    def __init__(self, counts):
-        self.counts = counts
+
+def test_check_names_a_missing_given_expectation_with_a_general_hint():
+    expectations = solved()["expectations"]
+    lines = check(expectations={**expectations, "conditions_silver": set()})
+    assert lines[1].startswith("silver: conditions_silver doesn't have the expectations valid_condition_description, "
+                               "valid_patient_id, valid_start_date: are they still declared")
+
+
+def test_check_says_the_history_doesnt_start_when_the_patient_files_arrived():
+    # The file_time stub (ingestion_time) gives a history that looks right: only its start times show it.
+    for loaded in (False, True):
+        ingested = datetime(2026, 12, 2, 9, 41, 7)
+        lines = check(loaded, start_times={ingested} | ({CHANGE_BATCH_TIME} if loaded else set()))
+        assert lines[1].startswith("silver: patients_scd2 has versions that start at a time no patient file arrived "
+                                   "(2026-12-02 09:41:07): ")
+        assert "_metadata.file_modification_time" in lines[1] and "lab.run_job(full_refresh=True)" in lines[1]
+        assert lines[2] == "gold: not checked until silver is right"
+
+
+def test_check_blames_file_time_when_the_history_loses_versions_after_the_change_batch():
+    # Seen in the sandbox: after the change batch, a full refresh with the file_time stub reads every file at once, so the
+    # base and changed records share an ingestion_time and AUTO CDC keeps one version of each changed patient.
+    ingested = datetime(2026, 12, 3, 0, 1, 2)
+    lines = check(True, counts={**AFTER, "patients_scd2": BEFORE["patients_scd2"]}, start_times={ingested})
+    assert lines[1].startswith("silver: patients_scd2 has versions that start at a time no patient file arrived")
+
+
+def test_check_still_points_an_empty_history_at_the_auto_cdc_flow():
+    lines = check(counts={**BEFORE, "patients_scd2": 0}, start_times=set())
+    assert lines[1].startswith("silver: patients_scd2 has 0 rows, expected 23,453: is the AUTO CDC flow")
+
+
+def test_check_counts_silver_rows_before_its_expectations_and_history():
+    lines = check(counts={**BEFORE, "conditions_silver": 0}, expectations={}, start_times={datetime(2000, 1, 1)})
+    assert lines[1].startswith("silver: conditions_silver has 0 rows")
+
+
+def declared_expectations(folder):
+    """{table: expectation names} of every table that declares any, in the pipeline files of a folder."""
+    return {table: set(dataset["expectations"]) for path in pc.pipeline_files(folder)
+            for table, dataset in pc.datasets(pc.parse(path)).items() if dataset["expectations"]}
+
+
+def test_check_expects_the_expectations_the_solutions_declare():
+    assert {t: set(names) for t, names in lh.EXPECTED_EXPECTATIONS.items()} == declared_expectations(pc.SOLUTIONS_DIR)
+
+
+def test_check_sees_the_skeletons_missing_warning():
+    lines = check(expectations=declared_expectations(pc.PIPELINE_DIR))
+    assert lines[1].startswith("silver: patients_silver doesn't have the expectation valid_lifespan")
+
+
+class FakeSpark:
+    """Just enough of Spark for lab.check(): spark.table(name) and the declared expectations query. A missing table
+    raises like Spark does."""
+
+    def __init__(self, tables, expectation_rows):
+        self.tables, self.expectation_rows, self.sql_args = tables, expectation_rows, None
 
     def table(self, name):
-        if name not in self.counts:
+        if name not in self.tables:
             raise Exception(f"[TABLE_OR_VIEW_NOT_FOUND] The table or view `{name}` cannot be found.")
-        return FakeTable(self.counts[name])
+        return self.tables[name]
+
+    def sql(self, query, args=None):
+        assert query == lh.DECLARED_EXPECTATIONS_SQL
+        self.sql_args = args
+        if args["event_log"] not in self.tables:
+            raise Exception(f"[TABLE_OR_VIEW_NOT_FOUND] The table or view `{args['event_log']}` cannot be found.")
+        return FakeFrame(self.expectation_rows)
+
+
+class FakeFrame:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def collect(self):
+        return self.rows
 
 
 class FakeTable:
-    def __init__(self, n):
-        self.n = n
+    """A table's row count, and the values of some of its columns."""
+
+    def __init__(self, n, values=None):
+        self.n, self.values = n, values or {}
 
     def count(self):
         return self.n
 
+    def select(self, column):
+        return FakeDistinct([(v,) for v in self.values[column]])
 
-def checked_lab(tmp_path, counts, change_batch_copied):
+
+class FakeDistinct(FakeFrame):
+    def distinct(self):
+        return FakeFrame(list(dict.fromkeys(self.rows)))
+
+
+def checked_lab(tmp_path, change_batch_copied, state=None, event_log=True):
+    """A started lab whose tables hold what `state` (check_layers' inputs, solved() by default) says."""
+    state = state or solved(change_batch_copied)
     lab_folder = tmp_path / "lab_folder"
     (lab_folder / "data" / "patients_delta").mkdir(parents=True)
     (lab_folder / "data" / "patients_delta" / "patients_delta-00000.csv.gz").write_bytes(b"x")
@@ -560,26 +669,51 @@ def checked_lab(tmp_path, counts, change_batch_copied):
         (landing / "patients" / "patients_delta-00000.csv.gz").write_bytes(b"x")
     lab = lab_for(FakeUC(), "a@lab.example", lab_folder=str(lab_folder))
     lab.start()
-    lab.spark = FakeSpark({lab.t(layer, table): counts[table] for layer, table in lh.CHECKED_TABLES if table in counts})
+    file_times = sorted(state["file_times"])
+    values = {"patients_bronze": {"_metadata.file_modification_time": file_times * 3},
+              "patients_scd2": {"__START_AT": sorted(state["start_times"]) * 2}}
+    tables = {lab.t(layer, table): FakeTable(state["counts"][table], values.get(table))
+              for layer, table in lh.CHECKED_TABLES if state["counts"].get(table) is not None}
+    if event_log:
+        tables[lab.n["event_log_table"]] = FakeTable(0)
+    rows = [(table, name) for table, names in state["expectations"].items() for name in sorted(names)]
+    lab.spark = FakeSpark(tables, rows)
     logs = []
     lab.log = logs.append
     return lab, str(landing), logs
 
 
-@pytest.mark.parametrize("counts, copied", [(BEFORE, False), (AFTER, True)], ids=["before", "after"])
-def test_lab_check_counts_your_tables_and_knows_whether_the_change_batch_is_loaded(tmp_path, counts, copied):
-    lab, landing, logs = checked_lab(tmp_path, counts, change_batch_copied=copied)
+@pytest.mark.parametrize("copied", [False, True], ids=["before", "after"])
+def test_lab_check_reads_your_tables_and_event_log_and_knows_whether_the_change_batch_is_loaded(tmp_path, copied):
+    lab, landing, logs = checked_lab(tmp_path, change_batch_copied=copied)
     assert lab.check(landing=landing) == ["bronze: OK", "silver: OK", "gold: OK"] == logs
+    assert lab.spark.sql_args == {"event_log": lab.n["event_log_table"]}
 
 
 def test_lab_check_after_loading_the_change_batch_but_before_the_job_reran(tmp_path):
-    lab, landing, _ = checked_lab(tmp_path, BEFORE, change_batch_copied=True)
+    lab, landing, _ = checked_lab(tmp_path, change_batch_copied=True, state=solved(False))
     assert lab.check(landing=landing)[0].startswith("bronze: patients_bronze has 23,461 rows, expected 23,465")
 
 
 def test_lab_check_reports_a_missing_table_instead_of_failing(tmp_path):
-    lab, landing, _ = checked_lab(tmp_path, {k: v for k, v in BEFORE.items() if k != "patients_bronze"}, change_batch_copied=False)
+    state = solved()
+    state["counts"]["patients_bronze"] = None
+    lab, landing, _ = checked_lab(tmp_path, change_batch_copied=False, state=state, event_log=False)
     assert "doesn't exist yet" in lab.check(landing=landing)[0]
+
+
+def test_lab_check_reads_the_expectations_from_the_event_log(tmp_path):
+    state = solved()
+    state["expectations"]["patients_silver"].discard("valid_lifespan")
+    lab, landing, _ = checked_lab(tmp_path, change_batch_copied=False, state=state)
+    assert lab.check(landing=landing)[1].startswith("silver: patients_silver doesn't have the expectation valid_lifespan")
+
+
+def test_lab_check_compares_the_history_start_times_with_the_patient_file_times(tmp_path):
+    state = solved()
+    state["start_times"] = {datetime(2026, 12, 2, 9, 41, 7)}
+    lab, landing, _ = checked_lab(tmp_path, change_batch_copied=False, state=state)
+    assert lab.check(landing=landing)[1].startswith("silver: patients_scd2 has versions that start at a time no patient")
 
 
 def test_run_job_can_ask_for_a_full_refresh_of_the_pipeline():

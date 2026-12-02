@@ -17,8 +17,10 @@ def raw_csv(folder):
         spark.readStream.format("cloudFiles")
         .option("cloudFiles.format", "csv")
         .option("header", "true")
-        # Bronze keeps the files as they are. The change batch writes its dates differently (M/d/yy), and silver parses both.
-        # TODO: keep every column a string: tell Auto Loader not to infer the column types
+        # Bronze keeps the files as they are: every column a string, because Auto Loader doesn't infer the column types.
+        # The change batch writes its dates differently (M/d/yy), and silver parses both. Silver declares the types it
+        # wants (an inferred CODE, a number, wouldn't fit conditions_silver's condition_code STRING).
+        .option("cloudFiles.inferColumnTypes", "false")
         .load(f"{LANDING_PATH}/{folder}")
         # "*" leaves out the hidden _metadata column (the file's path, name, size and modification time), so it is
         # named. Silver reads the modification time from it to order the patient history.

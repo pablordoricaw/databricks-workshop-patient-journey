@@ -60,9 +60,10 @@ def patients_silver():
         F.col("STATE").alias("state"),
         F.col("GENDER").alias("gender"),
         "ingestion_time",
-        # When the record's file arrived in the landing volume. Unlike ingestion_time, a full refresh reads it again
-        # from the file, so it still puts the change batch after the base files.
-        F.col("_metadata.file_modification_time").alias("file_time"),
+        # Unlike ingestion_time, a file's modification time stays the same when a full refresh reads the file again, so
+        # the change batch still comes after the base files.
+        # TODO: file_time is when the record's file arrived in the landing volume: its modification time, from bronze's _metadata column
+        F.col("ingestion_time").alias("file_time"),
     )
 
 

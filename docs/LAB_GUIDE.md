@@ -66,7 +66,7 @@ Run the cell under **Step 5**.
 - **02_silver.py** types and cleans the data, and checks it with **expectations** (data quality rules such as *valid_gender*): a warning (`expect`) counts the rows that fail, a drop (`expect_or_drop`) also leaves them out. **patients_scd2** keeps the history of every patient record (SCD Type 2).
 - **03_gold.py** builds the analytics: current patients with their conditions, and active conditions by city.
 
-Each file has exercises for you, each marked `# TODO:`. Replace the code under the hint with your own. The pipeline runs even before you do, so you can run the job first and fill them in afterwards: `lab.check()` in Step 7 tells you which table still needs work.
+**02_silver.py** and **03_gold.py** have exercises for you, each marked `# TODO:`; bronze is given. Replace the code under the hint with your own. The pipeline runs even before you do, so you can run the job first and fill them in afterwards: `lab.check()` in Step 7 tells you which table still needs work.
 
 ## Part 2 · Run it (5–10 minutes)
 
@@ -82,7 +82,7 @@ Run the cell under **Step 6**. The cell keeps printing progress until the job fi
 
 ### Step 7 · Check each layer, then look at the results
 
-Run the first cell under **Step 7**, `lab.check()`. It compares each layer's row counts with the completed pipeline's, and prints one line per layer: **OK**, or the first table that is off, with a hint. For example: *silver: patients_silver has 23,461 rows, expected 23,453: is valid_gender dropping the patients that fail it (expect_or_drop)?*
+Run the first cell under **Step 7**, `lab.check()`. It compares each layer's row counts with the completed pipeline's, and checks the silver exercises that leave the counts the same: its expectations, and that each patient version starts when its file arrived. It prints one line per layer: **OK**, or the layer's first problem, with a hint. For example: *silver: patients_silver has 23,461 rows, expected 23,453: is valid_gender dropping the patients that fail it (expect_or_drop)?*
 
 Fill in that exercise, then run the job again and run `lab.check()` again, until every layer says **OK**. After you change a bronze or silver file, run the job with `lab.run_job(full_refresh=True)`: bronze and silver are **streaming tables**, and a normal run only reads new files, so it doesn't apply your fix to the rows already there. Gold tables (**materialized views**) are rebuilt on every run.
 

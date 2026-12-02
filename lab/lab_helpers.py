@@ -30,7 +30,7 @@ class LabError(Exception):
     pass
 
 
-# -- lab.check(): each layer's row counts ------------------------------------------------------------
+# -- lab.check(): each layer's row counts and exercises --------------------------------------------
 
 # The tables lab.check() counts, layer by layer. Bronze and silver are streaming tables, gold materialized views.
 CHECKED_TABLES = (
@@ -79,30 +79,109 @@ _REFRESH_NOTE = ("After you fix a streaming table, run lab.run_job(full_refresh=
                  "so it leaves the rows already there as they were.")
 
 
-def check_layers(counts: dict, change_batch_loaded: bool) -> list:
-    """One line per layer: OK, the first table whose row count is off (with a hint), or not checked yet.
+# The exercises a row count can't see.
+# The expectations of each silver table in the completed pipeline. A warning (expect) never changes a row count, so
+# lab.check() compares these with the ones your pipeline declares in its event log. tests/test_lab.py checks them against
+# the solutions.
+EXPECTED_EXPECTATIONS = {
+    "patients_silver": ("valid_patient_id", "valid_gender", "valid_birthdate", "valid_lifespan"),
+    "conditions_silver": ("valid_patient_id", "valid_condition_description", "valid_start_date"),
+}
+EXPECTATION_HINTS = {
+    "valid_lifespan": "is there a warning (expect) about a death date before the birth date? Then run the job.",
+}
+_GIVEN_EXPECTATION_HINT = "is it still declared as in the code you were given? Then run the job."
+_GIVEN_EXPECTATIONS_HINT = "are they still declared as in the code you were given? Then run the job."
+_START_TIMES_HINT = ("does patients_silver take file_time from when the patient's file arrived "
+                     "(_metadata.file_modification_time), not from ingestion_time?")
 
-    counts maps each table in CHECKED_TABLES to its row count, or None if it doesn't exist."""
+
+# The expectations each table declares, from its dataset_definition event. An update logs one for every dataset when it
+# plans, even if it then processes no rows. The latest update that planned, not just the latest: an update that failed
+# to plan has none, and would make every expectation look missing. Takes the event log as :event_log.
+DECLARED_EXPECTATIONS_SQL = """
+WITH latest_update AS (
+  SELECT origin.update_id AS update_id
+  FROM IDENTIFIER(:event_log)
+  WHERE event_type = 'dataset_definition'
+  ORDER BY timestamp DESC
+  LIMIT 1
+),
+defined AS (
+  SELECT
+    origin.dataset_name AS dataset,
+    EXPLODE(FROM_JSON(details:dataset_definition.expectations, 'ARRAY<STRUCT<name: STRING, action: STRING>>')) AS e
+  FROM IDENTIFIER(:event_log)
+  WHERE event_type = 'dataset_definition'
+    AND origin.update_id IN (SELECT update_id FROM latest_update)
+)
+SELECT DISTINCT dataset, e.name AS expectation
+FROM defined
+"""
+
+
+def _counts_problem(tables, counts, expected):
+    layer_of = {table: layer for layer, table in CHECKED_TABLES}
+    for table in tables:
+        n, want = counts.get(table), expected[table]
+        if n is None:
+            return f"{table} doesn't exist yet: run the job."
+        if n != want:
+            problem = f"{table} has {n:,} rows, expected {want:,}: {CHECK_HINTS[table][0 if n > want else 1]}"
+            return problem + (" " + _REFRESH_NOTE if layer_of[table] in STREAMING_LAYERS else "")
+    return None
+
+
+def _expectations_problem(expectations):
+    for table, wanted in EXPECTED_EXPECTATIONS.items():
+        missing = sorted(set(wanted) - set(expectations.get(table, ())))
+        if missing:
+            if len(missing) > 1:
+                return f"{table} doesn't have the expectations {', '.join(missing)}: {_GIVEN_EXPECTATIONS_HINT}"
+            return f"{table} doesn't have the expectation {missing[0]}: " + EXPECTATION_HINTS.get(missing[0], _GIVEN_EXPECTATION_HINT)
+    return None
+
+
+def _start_times_problem(start_times, file_times):
+    stray = sorted(set(start_times) - set(file_times))
+    if stray:
+        shown = ", ".join(str(t) for t in stray[:3]) + (", ..." if len(stray) > 3 else "")
+        return (f"patients_scd2 has versions that start at a time no patient file arrived ({shown}): "
+                f"{_START_TIMES_HINT} {_REFRESH_NOTE}")
+    return None
+
+
+def check_layers(counts: dict, change_batch_loaded: bool, *, expectations: dict, start_times, file_times) -> list:
+    """One line per layer: OK, its first problem (with a hint), or not checked until an earlier layer is right.
+
+    A layer's row counts come first, then its exercises that leave the counts as they are (silver checks the
+    history's start times before its row count):
+    - counts: {table in CHECKED_TABLES: row count, or None if it doesn't exist}
+    - expectations: {silver table: the expectation names your pipeline declares}, as in EXPECTED_EXPECTATIONS
+    - start_times: the distinct __START_AT of patients_scd2, each of which must be in
+    - file_times: the distinct modification times of the patient files (patients_bronze's _metadata)"""
     expected = EXPECTED_COUNTS["after_change_batch" if change_batch_loaded else "before_change_batch"]
+    tables_of = {layer: [t for l, t in CHECKED_TABLES if l == layer] for layer, _ in CHECKED_TABLES}
+    # Silver checks the history's start times before its row count. After the change batch, a full refresh with the
+    # file_time stub reads every file at once, so the changed patients lose their old version too, and the start times
+    # show why: the history isn't ordered by when each file arrived.
+    history = ["patients_scd2"]
+    checks_of = {"silver": (
+        lambda: _counts_problem([t for t in tables_of["silver"] if t not in history], counts, expected),
+        lambda: _expectations_problem(expectations),
+        lambda: _start_times_problem(start_times, file_times),
+        lambda: _counts_problem(history, counts, expected),
+    )}
     lines, failed = [], None
-    for layer in dict.fromkeys(layer for layer, _ in CHECKED_TABLES):
+    for layer, tables in tables_of.items():
         if failed:
             lines.append(f"{layer}: not checked until {failed} is right")
             continue
-        for table in (t for l, t in CHECKED_TABLES if l == layer):
-            n, want = counts.get(table), expected[table]
-            if n is None:
-                problem = f"{table} doesn't exist yet: run the job."
-            elif n != want:
-                hint = CHECK_HINTS[table][0 if n > want else 1]
-                problem = f"{table} has {n:,} rows, expected {want:,}: {hint}"
-                if layer in STREAMING_LAYERS:
-                    problem += " " + _REFRESH_NOTE
-            else:
-                continue
+        layer_checks = checks_of.get(layer) or (lambda: _counts_problem(tables, counts, expected),)
+        problem = next((p for p in (c() for c in layer_checks) if p), None)
+        if problem:
             lines.append(f"{layer}: {problem}")
             failed = layer
-            break
         else:
             lines.append(f"{layer}: OK")
     return lines
@@ -436,14 +515,19 @@ class Lab:
         )
         return self.spark.sql(sql)
 
-    def _row_count(self, layer, table):
-        """The table's row count, or None if it doesn't exist yet."""
+    @staticmethod
+    def _unless_missing(read, default):
+        """read(), or default if the table it reads doesn't exist yet."""
         try:
-            return self.spark.table(self.t(layer, table)).count()
+            return read()
         except Exception as err:  # noqa: BLE001
             if "TABLE_OR_VIEW_NOT_FOUND" in str(err):
-                return None
+                return default
             raise
+
+    def _row_count(self, layer, table):
+        """The table's row count, or None if it doesn't exist yet."""
+        return self._unless_missing(lambda: self.spark.table(self.t(layer, table)).count(), None)
 
     def change_batch_loaded(self, landing=None):
         """Whether the change batch (Step 9) is in your landing volume."""
@@ -451,10 +535,30 @@ class Lab:
         names = [name for name in os.listdir(f"{self.lab_folder}/data/patients_delta") if name.endswith(".csv.gz")]
         return any(os.path.exists(f"{landing}/patients/{name}") for name in names)
 
+    def _distinct(self, layer, table, column):
+        """The distinct values of one column of one of your tables, or none if the table doesn't exist yet."""
+        return self._unless_missing(
+            lambda: {row[0] for row in self.spark.table(self.t(layer, table)).select(column).distinct().collect()}, set())
+
+    def declared_expectations(self):
+        """{table: expectation names} your pipeline declared in the latest update that planned, from its event log."""
+        args = {"event_log": self._need_start()["event_log_table"]}
+        rows = self._unless_missing(lambda: self.spark.sql(DECLARED_EXPECTATIONS_SQL, args=args).collect(), [])
+        found = {}
+        for dataset, name in rows:
+            found.setdefault(dataset.split(".")[-1].strip("`"), set()).add(name)
+        return found
+
     def check(self, landing=None):
-        """Check each layer's row counts against the completed pipeline's, and name the first table that is off."""
+        """Check each layer's row counts against the completed pipeline's, then the exercises the counts can't see, and
+        name the first problem."""
         counts = {table: self._row_count(layer, table) for layer, table in CHECKED_TABLES}
-        lines = check_layers(counts, self.change_batch_loaded(landing))
+        lines = check_layers(
+            counts, self.change_batch_loaded(landing),
+            expectations=self.declared_expectations(),
+            start_times=self._distinct("silver", "patients_scd2", "__START_AT"),
+            file_times=self._distinct("bronze", "patients_bronze", "_metadata.file_modification_time"),
+        )
         for line in lines:
             self.log(line)
         return lines

@@ -87,7 +87,7 @@ The completed code for the exercises. Only maintainers and facilitators have it;
 _Avoid_: Answer key, reference implementation
 
 **Layer check**:
-`lab.check()`: compares each layer's row counts with those of the completed pipeline on the sample data, and names the first table that is off, with a hint. Participants and facilitators use it to tell that a layer is done before a checkpoint.
+`lab.check()`: compares each layer's row counts with those of the completed pipeline on the sample data, then checks the exercises a count can't see (silver's expectations in the latest update, and the patient history's start times against the patient files' arrival times). It names each layer's first problem, with a hint. Participants and facilitators use it to tell that a layer is done before a checkpoint.
 _Avoid_: Validation, test
 
 **Checkpoint**:

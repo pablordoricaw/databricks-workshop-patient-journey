@@ -103,8 +103,9 @@ displayHTML(Lab.links_html({"This job run": run["url"]}))
 
 # MAGIC %md
 # MAGIC ## Step 7 · Check each layer, then look at the results
-# MAGIC `lab.check()` compares each layer's row counts with those of the completed pipeline and names the first table
-# MAGIC that is off, with a hint. Fill in the exercises (the `# TODO` comments in `src/pipeline/transformations`) until
+# MAGIC `lab.check()` compares each layer's row counts with those of the completed pipeline, and checks the exercises
+# MAGIC a row count can't see: silver's expectations and when each patient version starts. It names the first
+# MAGIC problem, with a hint. Fill in the exercises (the `# TODO` comments in `src/pipeline/transformations`) until
 # MAGIC every layer says OK. After you change a bronze or silver table (a streaming table), run
 # MAGIC `lab.run_job(full_refresh=True)`: a normal run only reads new files. Then run `lab.check()` again.
 # MAGIC
