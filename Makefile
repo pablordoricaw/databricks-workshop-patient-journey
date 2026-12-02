@@ -9,7 +9,7 @@ INTEGRATION_BRANCH := dev
 RELEASE_BRANCH := main
 
 # Paths that exist on `dev` but must not ship on `main`.
-MAINTAINER_ONLY := AGENTS.md CLAUDE.md CONTEXT.md docs/agents docs/adr docs/facilitators Makefile .version
+MAINTAINER_ONLY := AGENTS.md CLAUDE.md CONTEXT.md docs/agents docs/adr docs/facilitators solutions Makefile .version
 # Participant-facing paths that must still exist on `main` after the strip.
 RELEASE_REQUIRED := README.md docs/LAB_GUIDE.md lab
 

@@ -4,7 +4,7 @@ Participants are ordinary workspace users with a browser: no CLI, no admin right
 the lab notebook `patient_journey_lab` in their own **lab folder** (the copy of this repository in
 their home folder) and runs it cell by cell. The cells load `lab_helpers` with `%run` and create the
 participant's schemas, landing volume, pipeline and job through the REST API, as the participant.
-The pipeline runs the SQL in the lab folder where it is; only the sample data is copied, into the
+The pipeline runs the Python files in the lab folder where they are; only the sample data is copied, into the
 participant's landing volume. The step-by-step participant guide is [docs/LAB_GUIDE.md](../docs/LAB_GUIDE.md).
 
 ## No collisions

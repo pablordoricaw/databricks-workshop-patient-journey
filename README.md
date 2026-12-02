@@ -39,14 +39,14 @@ You own everything you create, and nobody else can see it unless you share it.
 ├── <prefix>_patient_journey_raw      volume landing/  patients/  conditions/  reports/
 ├── <prefix>_patient_journey_bronze   patients_bronze, conditions_bronze      streaming tables, raw strings + _metadata
 ├── <prefix>_patient_journey_silver   patients_silver, conditions_silver      typed, validated (expectations)
-│                                     patients_scd2                           SCD Type 2 history (APPLY CHANGES)
+│                                     patients_scd2                           SCD Type 2 history (AUTO CDC)
 ├── <prefix>_patient_journey_gold     patients_conditions                     current patients × conditions, age at refresh
 │                                     active_conditions_summary               active conditions of living patients, by city
 └── <prefix>_patient_journey_logs     event_log_patient_journey               pipeline event log
 ```
 
-The pipeline `<prefix>_patient_journey_pipeline` runs the SQL in `src/pipeline/transformations` of your
-lab folder, where it is. The job `<prefix>_patient_journey_job` has two tasks:
+The pipeline `<prefix>_patient_journey_pipeline` runs the Python in `solutions/src/pipeline/transformations`
+of your lab folder, where it is. The job `<prefix>_patient_journey_job` has two tasks:
 
 1. `patient_journey_tracking_pipeline` runs the pipeline update (serverless).
 2. `data_quality_report` (runs even when the update fails) reads the event log and produces the
@@ -68,14 +68,14 @@ with `Male`/`Female` instead of `M`/`F`, so the first report shows 8 rows droppe
 ## Repository layout
 
 ```
-lab/patient_journey_lab.py        the lab notebook participants run
-lab/lab_helpers.py                helpers it loads with %run: names, schemas, sample data, pipeline, job, cleanup
-src/pipeline/transformations/     01 bronze, 02 silver, 03 gold (SQL)
-src/pipeline/explorations/        ad-hoc event log queries (SQL notebook)
-src/notebooks/                    data_quality_report notebook + dq_report.py (SQL, HTML, Markdown)
-data/                             sample data, gzip CSV (patients, conditions, patients_delta)
-scripts/test.sh                   offline tests
-scripts/expected_counts.py        expected row counts for a run, computed from data/
+lab/patient_journey_lab.py               the lab notebook participants run
+lab/lab_helpers.py                       helpers it loads with %run: names, schemas, sample data, pipeline, job, cleanup
+solutions/src/pipeline/transformations/  01 bronze, 02 silver, 03 gold (Python, pyspark.pipelines)
+src/pipeline/explorations/               ad-hoc event log queries (SQL notebook)
+src/notebooks/                           data_quality_report notebook + dq_report.py (SQL, HTML, Markdown)
+data/                                    sample data, gzip CSV (patients, conditions, patients_delta)
+scripts/test.sh                          offline tests
+scripts/expected_counts.py               expected row counts for a run, computed from data/
 ```
 
 ## Tests

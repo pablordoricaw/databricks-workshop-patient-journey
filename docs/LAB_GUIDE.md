@@ -60,11 +60,11 @@ Run the cell under **Step 4**. It takes about a minute.
 
 Run the cell under **Step 5**.
 
-**Expected output:** *Pipeline created: …_patient_journey_pipeline*, *Job created: …_patient_journey_job* and links. Open the **Pipeline code (in your lab folder)** link and read the three SQL files. They *are* the pipeline:
+**Expected output:** *Pipeline created: …_patient_journey_pipeline*, *Job created: …_patient_journey_job* and links. Open the **Pipeline code (in your lab folder)** link and read the three Python files. They *are* the pipeline:
 
-- **01_bronze_load_tables.sql** reads the raw CSV files with Auto Loader into two bronze tables, exactly as they arrive.
-- **02_silver_load_tables.sql** types and cleans the data, and checks it with **expectations** (data quality rules such as *valid_gender*). **patients_scd2** keeps the history of every patient record (SCD Type 2).
-- **03_gold_load_tables.sql** builds the analytics: current patients with their conditions, and active conditions by city.
+- **01_bronze.py** reads the raw CSV files with Auto Loader into two bronze tables, exactly as they arrive.
+- **02_silver.py** types and cleans the data, and checks it with **expectations** (data quality rules such as *valid_gender*). **patients_scd2** keeps the history of every patient record (SCD Type 2).
+- **03_gold.py** builds the analytics: current patients with their conditions, and active conditions by city.
 
 ## Part 2 · Run it (5–10 minutes)
 

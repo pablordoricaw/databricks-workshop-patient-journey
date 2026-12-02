@@ -22,7 +22,7 @@ def header(folder):
         return [c.strip('"') for c in fh.readline().strip().split(",")]
 
 
-def test_files_carry_every_column_the_sql_reads():
+def test_files_carry_every_column_the_pipeline_reads():
     for folder in ("patients", "patients_delta"):
         assert {"Id", "BIRTHDATE", "DEATHDATE", "FIRST", "LAST", "CITY", "STATE", "GENDER"} <= set(header(folder))
     assert {"START", "STOP", "PATIENT", "ENCOUNTER", "CODE", "DESCRIPTION"} <= set(header("conditions"))

@@ -97,7 +97,7 @@ def test_queries_take_the_event_log_as_a_parameter_and_sum_per_batch_metrics():
 
 
 def test_cdc_flows_count_upserted_rows_as_written():
-    # patients_scd2 (APPLY CHANGES) reports num_upserted_rows, not num_output_rows (seen live)
+    # patients_scd2 (AUTO CDC) reports num_upserted_rows, not num_output_rows (seen live)
     scd2 = flow("patients_scd2", out=0)
     scd2["upserted_records"] = 23_453
     assert r.written_records(scd2) == 23_453
