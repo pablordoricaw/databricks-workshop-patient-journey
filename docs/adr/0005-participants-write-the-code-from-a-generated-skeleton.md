@@ -1,6 +1,6 @@
 # Participants write the code, from a skeleton generated from the solutions
 
-Participants write the pipeline code and the pipeline and job definitions themselves, filling in exercises in a skeleton, rather than running finished code. The solutions live in `solutions/` on `dev` and are the only hand-written copy: the skeleton on `main` is generated from them by replacing each marked exercise with its hint, and a test fails if the committed skeleton is out of date, so the two never drift. The release strips `solutions/` from `main` (`MAINTAINER_ONLY`), so the lab files never contain them.
+Participants write the pipeline code and the pipeline and job definitions themselves, filling in exercises in a skeleton, rather than running finished code. The solutions live in `solutions/` on `dev` and are the only hand-written copy: the skeleton on `main` is generated from them by replacing each marked exercise with its hint and a stub that keeps the unfinished files running, and a test fails if the committed skeleton is out of date, so the two never drift. The release strips `solutions/` from `main` (`MAINTAINER_ONLY`), so the lab files never contain them.
 
 ## Consequences
 

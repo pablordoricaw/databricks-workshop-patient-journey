@@ -9,9 +9,9 @@ INTEGRATION_BRANCH := dev
 RELEASE_BRANCH := main
 
 # Paths that exist on `dev` but must not ship on `main`.
-MAINTAINER_ONLY := AGENTS.md CLAUDE.md CONTEXT.md docs/agents docs/adr docs/facilitators solutions Makefile .version
+MAINTAINER_ONLY := AGENTS.md CLAUDE.md CONTEXT.md docs/agents docs/adr docs/facilitators solutions scripts/skeleton.py tests/test_skeleton.py tests/test_pipeline.py Makefile .version
 # Participant-facing paths that must still exist on `main` after the strip.
-RELEASE_REQUIRED := README.md docs/LAB_GUIDE.md lab
+RELEASE_REQUIRED := README.md docs/LAB_GUIDE.md lab src/pipeline/transformations
 
 # The worktree that has `main` checked out. Override with `make <target> RELEASE_DIR=<path>`.
 RELEASE_DIR ?= $(shell git worktree list --porcelain | awk '/^worktree /{w=substr($$0,10)} $$0=="branch refs/heads/$(RELEASE_BRANCH)"{print w; exit}')
@@ -30,7 +30,7 @@ PREV_TAG = $(shell $(RGIT) describe --tags --abbrev=0 --match 'v*' $(if $(findst
 # Set to the expected GitHub login to publish without the interactive prompt.
 PUBLISH_AS ?=
 
-.PHONY: help test check-version check-release-dir promote verify release-commit notes publish
+.PHONY: help test skeleton check-version check-release-dir promote verify release-commit notes publish
 
 help:
 	@echo "Release targets (run from the $(INTEGRATION_BRANCH) checkout), releasing $(TAG) into $(RELEASE_DIR):"
@@ -40,9 +40,13 @@ help:
 	@echo "  make notes           print the release notes (commit titles since the previous tag)"
 	@echo "  make publish         confirm the gh account, push $(RELEASE_BRANCH), tag $(TAG), publish the GitHub release"
 	@echo "  make test            run the offline test suite in this checkout"
+	@echo "  make skeleton        regenerate the lab files from solutions/ (each exercise becomes its hint and stub)"
 
 test:
 	./scripts/test.sh
+
+skeleton:
+	python3 scripts/skeleton.py
 
 check-version:
 	@[[ "$(VERSION)" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$$ ]] || { echo ".version committed on $(INTEGRATION_BRANCH) must hold a Semantic Version such as 1.2.3 or 1.2.0-rc.1, got '$(VERSION)'"; exit 1; }

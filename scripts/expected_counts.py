@@ -1,6 +1,6 @@
 """Expected pipeline results, computed in plain Python from the files in data/.
 
-Mirrors the rules in solutions/src/pipeline/transformations/*.py so a live run can be checked against
+Mirrors the rules of the completed pipeline (src/pipeline/transformations/*.py with every exercise filled in) so a live run can be checked against
 known numbers, and so the offline tests can pin the data contract:
 
     python3 scripts/expected_counts.py            # prints the expected counts as JSON

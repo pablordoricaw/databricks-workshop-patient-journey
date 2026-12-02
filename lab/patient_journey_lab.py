@@ -79,7 +79,7 @@ display(dbutils.fs.ls(f"{lab.n['landing']}/patients"))
 # MAGIC %md
 # MAGIC ## Step 5 · Create your pipeline and job
 # MAGIC - **Pipeline** `<user prefix>_patient_journey_pipeline`: a Lakeflow Spark Declarative Pipeline on
-# MAGIC   serverless compute that runs the Python files in `solutions/src/pipeline/transformations` of your lab folder.
+# MAGIC   serverless compute that runs the Python files in `src/pipeline/transformations` of your lab folder.
 # MAGIC - **Job** `<user prefix>_patient_journey_job`: runs the pipeline, then the data quality report.
 
 # COMMAND ----------

@@ -1,6 +1,8 @@
 """The pipeline solution: the tables, expectations and change flow each layer declares (offline, read from the code).
 
-The report, the README and the lab's result queries depend on these names, so they are pinned here."""
+The report, the README and the lab's result queries depend on these names, so they are pinned here. This reads
+solutions/, so it is maintainer-only (MAINTAINER_ONLY in the Makefile); test_skeleton.py checks the skeleton
+declares the same tables."""
 
 import pytest
 
@@ -8,7 +10,7 @@ import pipeline_code as pc
 
 
 def layer(prefix):
-    files = [p for p in pc.pipeline_files() if p.name.startswith(prefix)]
+    files = [p for p in pc.pipeline_files(pc.SOLUTIONS_DIR) if p.name.startswith(prefix)]
     assert len(files) == 1, f"expected one {prefix}* file, found {files}"
     return pc.parse(files[0])
 
@@ -48,7 +50,7 @@ def test_gold_declares_the_two_materialized_views():
     }
 
 
-@pytest.mark.parametrize("path", pc.pipeline_files(), ids=lambda p: p.name)
+@pytest.mark.parametrize("path", pc.pipeline_files(pc.SOLUTIONS_DIR), ids=lambda p: p.name)
 def test_pipeline_files_only_declare_datasets(path):
     # The pipeline runs each file again while planning an update, so anything else would run again too.
     assert pc.top_level_actions(pc.parse(path)) == []

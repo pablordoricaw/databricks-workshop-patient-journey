@@ -203,12 +203,11 @@ def test_pipeline_spec_matches_the_pipeline_code_and_is_namespaced():
     spec = lab.pipeline_spec()
     assert ROOT / lh.PIPELINE_CODE == pc.PIPELINE_DIR
     files = pc.pipeline_files()
-    assert files, "no pipeline solution files"
+    assert files, "no pipeline files in the lab files"
     used = set().union(*(pc.conf_keys(pc.parse(p)) for p in files))
     assert used == set(spec["configuration"])
     assert spec["name"] == n["pipeline"] and spec["serverless"] is True
     assert spec["root_path"] == f"{n['lab_folder']}/src/pipeline"
-    # Until the skeleton is generated (#5), the lab runs the solution files themselves.
     assert spec["libraries"] == [{"glob": {"include": f"{n['lab_folder']}/{lh.PIPELINE_CODE}/**"}}]
     assert all(v.startswith(n["prefix"]) or n["prefix"] in v for v in spec["configuration"].values())
     assert spec["event_log"] == {"catalog": "workshop", "schema": n["logs"], "name": n["event_log_name"]}

@@ -75,6 +75,13 @@ _Avoid_: Task, assignment, challenge
 The lab files as participants receive them, with every exercise left as a hint to fill in.
 _Avoid_: Starter code, template
 
+**Hint**:
+The comment that stands in for an exercise in the skeleton, telling the participant what to write.
+
+**Stub**:
+The code under a hint in the skeleton. It keeps the unfinished lab files running, and the participant replaces it.
+_Avoid_: Placeholder, scaffold
+
 **Solution**:
 The completed code for the exercises. Only maintainers and facilitators have it; it never ships in the lab files.
 _Avoid_: Answer key, reference implementation

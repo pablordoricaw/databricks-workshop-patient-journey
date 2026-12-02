@@ -1,15 +1,19 @@
-"""Reads the pipeline solution files without running them (no Spark offline): what they declare."""
+"""Reads pipeline files without running them (no Spark offline): what they declare.
+
+PIPELINE_DIR is the pipeline code in the lab files (the generated skeleton); SOLUTIONS_DIR is its solution, which
+exists on dev only."""
 
 import ast
 from pathlib import Path
 
 from conftest import ROOT
 
-PIPELINE_DIR = ROOT / "solutions" / "src" / "pipeline" / "transformations"
+PIPELINE_DIR = ROOT / "src" / "pipeline" / "transformations"
+SOLUTIONS_DIR = ROOT / "solutions" / PIPELINE_DIR.relative_to(ROOT)
 
 
-def pipeline_files() -> list[Path]:
-    return sorted(PIPELINE_DIR.glob("*.py"))
+def pipeline_files(folder: Path = PIPELINE_DIR) -> list[Path]:
+    return sorted(folder.glob("*.py"))
 
 
 def parse(path: Path) -> ast.Module:

@@ -17,7 +17,7 @@ import time
 LAB_MARKER = "patient-journey-lab"
 LAYERS = ("raw", "bronze", "silver", "gold", "logs")
 TERMINAL_RUN_STATES = ("TERMINATED", "SKIPPED", "INTERNAL_ERROR")
-PIPELINE_CODE = "solutions/src/pipeline/transformations"  # in the lab folder
+PIPELINE_CODE = "src/pipeline/transformations"  # in the lab folder
 
 
 def _task_result(task: dict) -> str:
@@ -213,7 +213,7 @@ class Lab:
             "continuous": False,
             "development": False,
             "root_path": f"{self.lab_folder}/src/pipeline",
-            # The pipeline code: the solution files in the lab folder, until the skeleton generated from them exists (#5).
+            # The pipeline code: the skeleton in the lab folder, which the participant completes.
             "libraries": [{"glob": {"include": f"{self.lab_folder}/{PIPELINE_CODE}/**"}}],
             "configuration": {
                 "landing_path": n["landing"],

@@ -45,7 +45,7 @@ You own everything you create, and nobody else can see it unless you share it.
 └── <prefix>_patient_journey_logs     event_log_patient_journey               pipeline event log
 ```
 
-The pipeline `<prefix>_patient_journey_pipeline` runs the Python in `solutions/src/pipeline/transformations`
+The pipeline `<prefix>_patient_journey_pipeline` runs the Python in `src/pipeline/transformations`
 of your lab folder, where it is. The job `<prefix>_patient_journey_job` has two tasks:
 
 1. `patient_journey_tracking_pipeline` runs the pipeline update (serverless).
@@ -70,7 +70,7 @@ with `Male`/`Female` instead of `M`/`F`, so the first report shows 8 rows droppe
 ```
 lab/patient_journey_lab.py               the lab notebook participants run
 lab/lab_helpers.py                       helpers it loads with %run: names, schemas, sample data, pipeline, job, cleanup
-solutions/src/pipeline/transformations/  01 bronze, 02 silver, 03 gold (Python, pyspark.pipelines)
+src/pipeline/transformations/            01 bronze, 02 silver, 03 gold (Python, pyspark.pipelines), with exercises to fill in
 src/pipeline/explorations/               ad-hoc event log queries (SQL notebook)
 src/notebooks/                           data_quality_report notebook + dq_report.py (SQL, HTML, Markdown)
 data/                                    sample data, gzip CSV (patients, conditions, patients_delta)

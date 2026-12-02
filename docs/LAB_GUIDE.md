@@ -63,6 +63,8 @@ Run the cell under **Step 5**.
 **Expected output:** *Pipeline created: …_patient_journey_pipeline*, *Job created: …_patient_journey_job* and links. Open the **Pipeline code (in your lab folder)** link and read the three Python files. They *are* the pipeline:
 
 - **01_bronze.py** reads the raw CSV files with Auto Loader into two bronze tables, exactly as they arrive.
+  It has one exercise for you, marked `# TODO:`. Replace the code under the hint with your own. The pipeline
+  still runs if you leave it as it is.
 - **02_silver.py** types and cleans the data, and checks it with **expectations** (data quality rules such as *valid_gender*). **patients_scd2** keeps the history of every patient record (SCD Type 2).
 - **03_gold.py** builds the analytics: current patients with their conditions, and active conditions by city.
 

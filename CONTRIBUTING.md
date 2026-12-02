@@ -75,6 +75,12 @@ Tag only the release commit on `main`.
 
 Preserve the participant-ready state on `main`: none of the `MAINTAINER_ONLY` paths may be present, and every `RELEASE_REQUIRED` path must remain. Abort and report any conflict that cannot be resolved safely. Never merge `main` back into `dev`; make fixes on a feature branch based on `dev`, integrate them into `dev`, and promote again.
 
+## Exercises and the Skeleton
+
+The solutions in `solutions/` are the only hand-written copy of the code participants write. The lab files at the same path without the `solutions/` prefix (for example `src/pipeline/transformations/01_bronze.py`) are the skeleton, generated from them, with each exercise left as a hint and a stub. Don't edit the skeleton by hand. Edit the solution, then run `make skeleton`. The docstring of [scripts/skeleton.py](https://github.com/pablordoricaw/databricks-workshop-patient-journey/blob/dev/scripts/skeleton.py) explains how to mark an exercise. Like `solutions/`, it exists only on `dev`.
+
+The offline tests fail if the committed skeleton is out of date, if a generated file doesn't parse or declares different tables than its solution, or if an exercise marker ships on `main`.
+
 ## Agent-Assisted Development
 
 Coding agents follow this document like any other contributor, plus the agent-specific instructions in [AGENTS.md](https://github.com/pablordoricaw/databricks-workshop-patient-journey/blob/dev/AGENTS.md) (issue tracker, triage labels, and domain docs). `AGENTS.md`, `CLAUDE.md`, `docs/agents/`, and the domain docs (`CONTEXT.md`, `docs/adr/`) exist only on `dev`, like the other `MAINTAINER_ONLY` paths, including the facilitator material in `docs/facilitators/` and the solutions in `solutions/`; they are stripped from `main` at release.

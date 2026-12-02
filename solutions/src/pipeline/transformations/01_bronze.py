@@ -12,14 +12,18 @@ BRONZE = spark.conf.get("bronze_schema")
 
 def raw_csv(folder):
     """Stream the CSV files in one landing folder with Auto Loader. CSV columns stay strings; columns
-    that don't fit the header go to _rescued_data. _metadata is hidden, so it is selected by name."""
+    that don't fit the header go to _rescued_data."""
     return (
         spark.readStream.format("cloudFiles")
         .option("cloudFiles.format", "csv")
         .option("cloudFiles.inferColumnTypes", "false")
         .option("header", "true")
         .load(f"{LANDING_PATH}/{folder}")
+        # TODO-BEGIN: also keep the file metadata, the hidden _metadata column ("*" leaves hidden columns out)
         .select("*", F.current_timestamp().alias("ingestion_time"), "_metadata")
+        # TODO-STUB
+        # .select("*", F.current_timestamp().alias("ingestion_time"))
+        # TODO-END
     )
 
 
