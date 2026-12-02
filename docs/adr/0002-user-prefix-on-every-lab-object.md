@@ -1,0 +1,3 @@
+# Every lab object starts with the participant's user prefix
+
+Each participant's schemas, pipeline and job are named `<user prefix>_patient_journey_...`, where the user prefix is the participant's full email address made safe for object names (`jane_doe_acme_com`). We use it even where the participant has a catalog of their own (Vocareum), because in a fork delivery several participants may have to share one catalog, and one naming rule for both deliveries keeps the lab files identical. The full address, not just the part before `@`, keeps `jane@a.com` and `jane@b.com` apart. This replaces random Indian-city lab names, which needed a shared catalog, a names table and a claiming step.

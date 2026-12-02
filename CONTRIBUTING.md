@@ -77,4 +77,4 @@ Preserve the participant-ready state on `main`: none of the `MAINTAINER_ONLY` pa
 
 ## Agent-Assisted Development
 
-Coding agents follow this document like any other contributor, plus the agent-specific instructions in [AGENTS.md](https://github.com/pablordoricaw/databricks-workshop-patient-journey/blob/dev/AGENTS.md) (issue tracker, triage labels, and domain docs). `AGENTS.md`, `CLAUDE.md`, and `docs/agents/` exist only on `dev`, like the other `MAINTAINER_ONLY` paths; they are stripped from `main` at release.
+Coding agents follow this document like any other contributor, plus the agent-specific instructions in [AGENTS.md](https://github.com/pablordoricaw/databricks-workshop-patient-journey/blob/dev/AGENTS.md) (issue tracker, triage labels, and domain docs). `AGENTS.md`, `CLAUDE.md`, `docs/agents/`, and the domain docs (`CONTEXT.md`, `docs/adr/`) exist only on `dev`, like the other `MAINTAINER_ONLY` paths, including the facilitator material in `docs/facilitators/`; they are stripped from `main` at release.
