@@ -12,32 +12,37 @@
 # MAGIC - Run the cells **one at a time, top to bottom** (click a cell, then press **Shift + Enter**).
 # MAGIC - Wait for a cell to finish (the spinner stops) before running the next one.
 # MAGIC - Every cell is safe to run again. If your session restarts, run Step 1 again and carry on.
-# MAGIC - You get your own **lab name** (an Indian city). Everything you create starts with it, so you never
-# MAGIC   collide with the other participants.
+# MAGIC - Everything you create starts with your **user prefix** (your email made safe for object names,
+# MAGIC   e.g. `jane_doe_acme_com`), so you never collide with the other participants.
 
 # COMMAND ----------
 
 # MAGIC %md
 # MAGIC ## Step 1 · Load the lab helpers
-# MAGIC Loads a few helper functions shared by everyone (read-only). Run the next **two** cells.
+# MAGIC Loads the helper functions from this folder. Run the next **two** cells. The second one adds a
+# MAGIC **catalog** box at the top of the notebook: it is filled in for you (your own catalog if you have one,
+# MAGIC otherwise the workspace's current catalog). Change it only if your facilitator tells you to, then run
+# MAGIC the cell again.
 
 # COMMAND ----------
 
-# MAGIC %run __LAB_HOME__/lab_helpers
+# MAGIC %run ./lab_helpers
 
 # COMMAND ----------
 
 from databricks.sdk import WorkspaceClient
 
-lab = Lab(WorkspaceClient(), catalog="__CATALOG__", lab_home="__LAB_HOME__", spark=spark)
-print(f"Signed in as {lab.me}. Helpers loaded.")
+w = WorkspaceClient()
+dbutils.widgets.text("catalog", default_catalog(w, spark.catalog.currentCatalog()), "Lab catalog")
+notebook_path = dbutils.notebook.entry_point.getDbutils().notebook().getContext().notebookPath().get()
+lab = Lab(w, catalog=dbutils.widgets.get("catalog"), lab_folder=lab_folder_from(notebook_path), spark=spark)
+print(f"Signed in as {lab.me}. Lab folder: {lab.lab_folder}. Catalog: {lab.catalog}.")
 
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## Step 2 · Get your lab name
-# MAGIC Picks a random city that nobody has taken yet and reserves it for you. If you already have one
-# MAGIC (for example after a restart), you get the same name back. **Note your lab name.**
+# MAGIC ## Step 2 · See your names
+# MAGIC Shows your user prefix and the names of everything you will create.
 
 # COMMAND ----------
 
@@ -48,8 +53,9 @@ displayHTML(lab.banner())
 
 # MAGIC %md
 # MAGIC ## Step 3 · Create your schemas and landing volume
-# MAGIC A **schema** is a folder of tables in Unity Catalog. You get five, one per layer, all starting with your
-# MAGIC lab name, plus a **volume** (`<lab name>_raw.landing`) that holds the source files.
+# MAGIC A **schema** is a folder of tables in Unity Catalog. You get five, one per layer, all starting with
+# MAGIC `<user prefix>_patient_journey_`, plus a **volume** (`<user prefix>_patient_journey_raw.landing`) that
+# MAGIC holds the source files.
 
 # COMMAND ----------
 
@@ -60,8 +66,8 @@ displayHTML(Lab.links_html({f"{layer}: {name}": url for layer, name, url in stor
 
 # MAGIC %md
 # MAGIC ## Step 4 · Copy the sample data into your volume
-# MAGIC Copies 8 patient files and 8 condition files (gzip CSV) from the shared, read-only sample data into your
-# MAGIC own landing volume. Takes about a minute.
+# MAGIC Copies 8 patient files and 8 condition files (gzip CSV) from the `data` folder of your lab folder into
+# MAGIC your landing volume. Takes about a minute.
 
 # COMMAND ----------
 
@@ -71,24 +77,10 @@ display(dbutils.fs.ls(f"{lab.n['landing']}/patients"))
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## Step 5 · Copy the pipeline code into your folder
-# MAGIC Copies the pipeline SQL (`transformations/01_bronze…`, `02_silver…`, `03_gold…`) and the data quality
-# MAGIC report notebook into your own folder, `<lab name>_patient_journey`. Open the SQL files afterwards: they
-# MAGIC are the pipeline.
-
-# COMMAND ----------
-
-for path in lab.copy_code():
-    print(path)
-displayHTML(Lab.links_html(lab.links()))
-
-# COMMAND ----------
-
-# MAGIC %md
-# MAGIC ## Step 6 · Create your pipeline and job
-# MAGIC - **Pipeline** `<lab name>_patient_journey_pipeline`: a Lakeflow Spark Declarative Pipeline on serverless
-# MAGIC   compute that runs your SQL files.
-# MAGIC - **Job** `<lab name>_patient_journey_job`: runs the pipeline, then the data quality report.
+# MAGIC ## Step 5 · Create your pipeline and job
+# MAGIC - **Pipeline** `<user prefix>_patient_journey_pipeline`: a Lakeflow Spark Declarative Pipeline on
+# MAGIC   serverless compute that runs the files in `src/pipeline/transformations` of your lab folder.
+# MAGIC - **Job** `<user prefix>_patient_journey_job`: runs the pipeline, then the data quality report.
 
 # COMMAND ----------
 
@@ -98,9 +90,9 @@ displayHTML(Lab.links_html({k: v for k, v in created.items() if k not in ("pipel
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## Step 7 · Run the job
+# MAGIC ## Step 6 · Run the job
 # MAGIC Starts your job and waits for it (usually 3 to 6 minutes; longer if many people start at once, runs
-# MAGIC queue automatically). While it runs, open the **Pipeline** link from Step 6 to watch the graph fill in.
+# MAGIC queue automatically). While it runs, open the **Pipeline** link from Step 5 to watch the graph fill in.
 
 # COMMAND ----------
 
@@ -110,7 +102,7 @@ displayHTML(Lab.links_html({"This job run": run["url"]}))
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## Step 8 · Look at the results
+# MAGIC ## Step 7 · Look at the results
 # MAGIC Row counts per table, then the most common active **clinical disorders** (the SNOMED category
 # MAGIC `disorder`) among living patients. Edit the SQL and run it again to explore.
 
@@ -132,9 +124,9 @@ display(spark.sql(f"""
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## Step 9 · Read your data quality report
+# MAGIC ## Step 8 · Read your data quality report
 # MAGIC The job wrote the report twice: as an HTML file in your volume (shown below) and as a notebook in
-# MAGIC `<lab name>_patient_journey/reports` (link below). Expect **8 dropped rows** on `patients_silver`: those
+# MAGIC `<user prefix>_patient_journey_reports` in your home folder (link below). Expect **8 dropped rows** on `patients_silver`: those
 # MAGIC patients have gender `Male`/`Female` instead of `M`/`F`, and the `valid_gender` rule drops them.
 
 # COMMAND ----------
@@ -145,7 +137,7 @@ displayHTML(Lab.links_html({"Your report notebook": lab.report_notebook_link() o
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## Step 10 · Load a change batch and see the patient history (SCD Type 2)
+# MAGIC ## Step 9 · Load a change batch and see the patient history (SCD Type 2)
 # MAGIC Four patients moved to a new city. This adds their new records to your volume and runs the job again.
 # MAGIC The pipeline keeps **both** versions: the old row gets an end date, the new row is current.
 
@@ -158,8 +150,8 @@ display(lab.patient_history())
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## Step 11 · (Optional) Clean up
-# MAGIC Only when your instructor asks. Deletes **your** job, pipeline, tables, schemas and folder. Change
+# MAGIC ## Step 10 · (Optional) Clean up
+# MAGIC Only when your instructor asks. Deletes **your** job, pipeline, tables, schemas and report folder. Change
 # MAGIC `I_AM_SURE` to `True`, then run the cell.
 
 # COMMAND ----------

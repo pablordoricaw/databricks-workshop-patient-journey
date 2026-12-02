@@ -1,23 +1,21 @@
 # Databricks notebook source
 # Helpers for the patient journey lab. The participant notebook loads them with %run.
 #
-# Every participant gets a unique lab name: a random popular Indian city (pune, kochi, ...), with a
-# number once all 100 are taken (pune_2). The name is claimed by creating the participant's first
-# schema, <name>_raw: Unity Catalog refuses a second schema with the same name, so two people can
-# never get the same name, even when they click at the same moment. Everything else the
-# participant creates starts with the name, so 200 people can share one workspace and catalog.
+# Everything a participant creates (the lab objects) starts with their user prefix: their full email
+# made safe for object names (jane.doe@acme.com -> jane_doe_acme_com), so participants never collide,
+# even in a shared lab catalog. The pipeline and job use the files in the participant's lab folder
+# where they are: nothing is copied except the sample data, into the participant's landing volume.
 #
 # All calls run as the signed-in participant, through the REST API (stable across SDK versions).
 
 import html
 import os
-import random
+import re
 import shutil
 import time
 
 LAB_MARKER = "patient-journey-lab"
 LAYERS = ("raw", "bronze", "silver", "gold", "logs")
-MAX_CLAIM_ATTEMPTS = 2000
 TERMINAL_RUN_STATES = ("TERMINATED", "SKIPPED", "INTERNAL_ERROR")
 
 
@@ -35,44 +33,54 @@ def is_not_found(err: Exception) -> bool:
     return code in ("RESOURCE_DOES_NOT_EXIST", "NOT_FOUND", "SCHEMA_DOES_NOT_EXIST") or "does not exist" in str(err).lower()
 
 
-def candidate_names(slugs, rng):
-    """All 100 cities in random order, then pune_2, kochi_2, ... in random order, then _3, ..."""
-    n = 1
-    while True:
-        batch = list(slugs) if n == 1 else [f"{s}_{n}" for s in slugs]
-        rng.shuffle(batch)
-        yield from batch
-        n += 1
+def user_prefix(email: str) -> str:
+    """The participant's full email made safe for object names: jane.doe@acme.com -> jane_doe_acme_com."""
+    return re.sub(r"[^a-z0-9]", "_", email.lower())
 
 
-def names_for(prefix: str, me: str, catalog: str) -> dict:
-    folder = f"/Workspace/Users/{me}/{prefix}_patient_journey"
+def default_catalog(w, current_catalog: str) -> str:
+    """The Vocareum user catalog (the email with @ and . as _) if it exists, otherwise the current catalog."""
+    me = w.api_client.do("GET", "/api/2.0/preview/scim/v2/Me")["userName"]
+    vocareum = me.replace("@", "_").replace(".", "_")
+    try:
+        w.api_client.do("GET", f"/api/2.1/unity-catalog/catalogs/{vocareum}")
+    except Exception:  # noqa: BLE001 - missing or not ours: the participant can still change the widget
+        return current_catalog
+    return vocareum
+
+
+def lab_folder_from(notebook_path: str) -> str:
+    """The lab folder, as an absolute /Workspace path, from the path of a notebook in its lab/ folder."""
+    path = notebook_path if notebook_path.startswith("/Workspace/") else f"/Workspace{notebook_path}"
+    return path.rsplit("/", 2)[0]
+
+
+def names_for(prefix: str, me: str, catalog: str, lab_folder: str) -> dict:
+    base = f"{prefix}_patient_journey"
     n = {
         "prefix": prefix,
         "catalog": catalog,
-        "folder": folder,
-        "reports_folder": f"{folder}/reports",
+        "lab_folder": lab_folder,
+        "reports_folder": f"/Workspace/Users/{me}/{base}_reports",
         "report_notebook": f"{prefix}_data_quality_report",
-        "pipeline": f"{prefix}_patient_journey_pipeline",
-        "job": f"{prefix}_patient_journey_job",
-        "event_log_name": f"event_log_{prefix}_patient_journey",
+        "pipeline": f"{base}_pipeline",
+        "job": f"{base}_job",
+        "event_log_name": "event_log_patient_journey",
     }
     for layer in LAYERS:
-        n[layer] = f"{prefix}_{layer}"
+        n[layer] = f"{base}_{layer}"
     n["landing"] = f"/Volumes/{catalog}/{n['raw']}/landing"
     n["event_log_table"] = f"{catalog}.{n['logs']}.{n['event_log_name']}"
     return n
 
 
 class Lab:
-    def __init__(self, w, catalog: str, lab_home: str, spark=None, log=print, rng=None, cities=None):
+    def __init__(self, w, catalog: str, lab_folder: str, spark=None, log=print):
         self.w = w
         self.catalog = catalog
-        self.lab_home = lab_home.rstrip("/")
+        self.lab_folder = lab_folder.rstrip("/")
         self.spark = spark
         self.log = log
-        self.rng = rng or random.SystemRandom()
-        self._cities = cities
         self.me = self.api("GET", "/api/2.0/preview/scim/v2/Me")["userName"]
         self.host = w.config.host.rstrip("/")
         self.n = None  # names, set by start()
@@ -81,18 +89,9 @@ class Lab:
     def api(self, method, path, body=None, query=None):
         return self.w.api_client.do(method, path, body=body, query=query) or {}
 
-    def shared(self, part: str) -> str:
-        return f"{self.catalog}.lab_shared.{part}"
-
-    def cities(self):
-        if self._cities is None:
-            rows = self.spark.sql(f"SELECT slug FROM {self.shared('indian_cities')} ORDER BY slug").collect()
-            self._cities = [r["slug"] for r in rows]
-        return self._cities
-
     def _need_start(self):
         if not self.n:
-            raise LabError("Run the 'Get your lab name' cell first (lab.start()).")
+            raise LabError("Run the 'See your names' cell (step 2) first (lab.start()).")
         return self.n
 
     def t(self, layer: str, table: str) -> str:
@@ -100,68 +99,22 @@ class Lab:
         n = self._need_start()
         return f"{self.catalog}.{n[layer]}.{table}"
 
-    # -- step 2: your lab name -----------------------------------------------------------------
-    def my_existing_name(self):
-        token = None
-        while True:
-            q = {"catalog_name": self.catalog, "max_results": 1000}
-            if token:
-                q["page_token"] = token
-            page = self.api("GET", "/api/2.1/unity-catalog/schemas", query=q)
-            for s in page.get("schemas", []):
-                if (
-                    s.get("name", "").endswith("_raw")
-                    and s.get("owner") == self.me
-                    and (s.get("comment") or "").startswith(LAB_MARKER)
-                ):
-                    return s["name"][: -len("_raw")]
-            token = page.get("next_page_token")
-            if not token:
-                return None
-
-    def claim_name(self):
-        tried = 0
-        for candidate in candidate_names(self.cities(), self.rng):
-            tried += 1
-            if tried > MAX_CLAIM_ATTEMPTS:
-                break
-            try:
-                self.api(
-                    "POST",
-                    "/api/2.1/unity-catalog/schemas",
-                    body={
-                        "name": f"{candidate}_raw",
-                        "catalog_name": self.catalog,
-                        "comment": f"{LAB_MARKER}: landing zone of {self.me}",
-                    },
-                )
-                return candidate, tried
-            except Exception as err:  # noqa: BLE001 - classified below
-                if is_already_exists(err):
-                    continue
-                raise LabError(f"Could not create your first schema in catalog {self.catalog}: {err}") from err
-        raise LabError("No free lab name found; ask the instructor.")
-
+    # -- step 2: your names ------------------------------------------------------------------
     def start(self):
-        existing = self.my_existing_name()
-        if existing:
-            prefix, how = existing, "welcome back: you already have this lab name"
-        else:
-            prefix, tried = self.claim_name()
-            how = f"new lab name claimed (attempt {tried})"
-        self.n = names_for(prefix, self.me, self.catalog)
-        self.log(f"Your lab name: {prefix}  ({how})")
+        prefix = user_prefix(self.me)
+        self.n = names_for(prefix, self.me, self.catalog, self.lab_folder)
+        self.log(f"Your user prefix: {prefix}  (catalog {self.catalog})")
         return self.n
 
     def banner(self) -> str:
         n = self._need_start()
-        city = n["prefix"].replace("_", " ").title()
         rows = "".join(
             f"<tr><td style='padding:2px 12px 2px 0;color:#666'>{html.escape(k)}</td><td><code>{html.escape(v)}</code></td></tr>"
             for k, v in [
                 ("Schemas", ", ".join(n[layer] for layer in LAYERS)),
                 ("Landing volume", n["landing"]),
-                ("Your folder", n["folder"]),
+                ("Catalog", n["catalog"]),
+                ("Lab folder", n["lab_folder"]),
                 ("Pipeline", n["pipeline"]),
                 ("Job", n["job"]),
                 ("Report notebook", f"{n['reports_folder']}/{n['report_notebook']}"),
@@ -169,9 +122,8 @@ class Lab:
         )
         return (
             "<div style='font-family:Arial,sans-serif;border-left:6px solid #ffb500;padding:12px 16px;background:#fff8e5'>"
-            f"<div style='font-size:13px;color:#666'>Your lab name</div>"
-            f"<div style='font-size:34px;font-weight:bold;color:#1f1f1f'>{html.escape(city)} "
-            f"<span style='font-size:18px;color:#666'>({html.escape(n['prefix'])})</span></div>"
+            f"<div style='font-size:13px;color:#666'>Your user prefix</div>"
+            f"<div style='font-size:24px;font-weight:bold;color:#1f1f1f'><code>{html.escape(n['prefix'])}</code></div>"
             f"<table style='margin-top:8px;font-size:13px'>{rows}</table></div>"
         )
 
@@ -179,7 +131,7 @@ class Lab:
     def create_storage(self):
         n = self._need_start()
         created = []
-        for layer in LAYERS[1:]:
+        for layer in LAYERS:
             try:
                 self.api(
                     "POST",
@@ -205,14 +157,15 @@ class Lab:
         return [(layer, f"{self.catalog}.{n[layer]}", f"{self.host}/explore/data/{self.catalog}/{n[layer]}") for layer in LAYERS]
 
     # -- step 4: sample data -------------------------------------------------------------------
-    def copy_sample_data(self, include_delta=False, shared_volume=None, landing=None):
+    def copy_sample_data(self, include_delta=False, landing=None):
+        """Copy the sample data from the lab folder into your landing volume; the change batch only on request."""
         n = self._need_start()
-        shared_volume = shared_volume or f"/Volumes/{self.catalog}/lab_shared/sample_data"
+        source = f"{self.lab_folder}/data"
         landing = landing or n["landing"]
         pairs = [("patients_delta", "patients")] if include_delta else [("patients", "patients"), ("conditions", "conditions")]
         copied = skipped = 0
         for src_sub, dst_sub in pairs:
-            src, dst = f"{shared_volume}/{src_sub}", f"{landing}/{dst_sub}"
+            src, dst = f"{source}/{src_sub}", f"{landing}/{dst_sub}"
             os.makedirs(dst, exist_ok=True)
             for name in sorted(os.listdir(src)):
                 if not name.endswith(".csv.gz"):
@@ -226,35 +179,10 @@ class Lab:
         self.log(f"{copied} file(s) copied, {skipped} already there -> {landing}")
         return {"copied": copied, "skipped": skipped}
 
-    # -- step 5: pipeline code -----------------------------------------------------------------
     def _object_id(self, path):
         return self.api("GET", "/api/2.0/workspace/get-status", query={"path": path}).get("object_id")
 
-    def _copy_tree(self, src, dst):
-        self.api("POST", "/api/2.0/workspace/mkdirs", body={"path": dst})
-        copied = []
-        for o in self.api("GET", "/api/2.0/workspace/list", query={"path": src}).get("objects", []):
-            name = o["path"].rsplit("/", 1)[1]
-            if o["object_type"] == "DIRECTORY":
-                copied += self._copy_tree(o["path"], f"{dst}/{name}")
-                continue
-            content = self.api("GET", "/api/2.0/workspace/export", query={"path": o["path"], "format": "SOURCE"})["content"]
-            body = {"path": f"{dst}/{name}", "content": content, "overwrite": True}
-            if o["object_type"] == "NOTEBOOK":
-                body.update(format="SOURCE", language=o.get("language", "PYTHON"))
-            else:
-                body.update(format="AUTO")
-            self.api("POST", "/api/2.0/workspace/import", body=body)
-            copied.append(f"{dst}/{name}")
-        return copied
-
-    def copy_code(self):
-        n = self._need_start()
-        copied = self._copy_tree(f"{self.lab_home}/code", n["folder"])
-        self.log(f"{len(copied)} code file(s) copied to {n['folder']}")
-        return copied
-
-    # -- step 6: pipeline and job --------------------------------------------------------------
+    # -- step 5: pipeline and job --------------------------------------------------------------
     def pipeline_spec(self):
         n = self._need_start()
         return {
@@ -265,8 +193,8 @@ class Lab:
             "channel": "CURRENT",
             "continuous": False,
             "development": False,
-            "root_path": n["folder"],
-            "libraries": [{"glob": {"include": f"{n['folder']}/transformations/**"}}],
+            "root_path": f"{self.lab_folder}/src/pipeline",
+            "libraries": [{"glob": {"include": f"{self.lab_folder}/src/pipeline/transformations/**"}}],
             "configuration": {
                 "landing_path": n["landing"],
                 "bronze_schema": n["bronze"],
@@ -274,7 +202,7 @@ class Lab:
                 "gold_schema": n["gold"],
             },
             "event_log": {"catalog": self.catalog, "schema": n["logs"], "name": n["event_log_name"]},
-            "tags": {"lab": LAB_MARKER, "lab_name": n["prefix"]},
+            "tags": {"lab": LAB_MARKER, "user_prefix": n["prefix"]},
         }
 
     def job_spec(self, pipeline_id):
@@ -284,7 +212,7 @@ class Lab:
             "max_concurrent_runs": 1,
             "queue": {"enabled": True},
             "performance_target": "PERFORMANCE_OPTIMIZED",
-            "tags": {"lab": LAB_MARKER, "lab_name": n["prefix"]},
+            "tags": {"lab": LAB_MARKER, "user_prefix": n["prefix"]},
             "tasks": [
                 {"task_key": "patient_journey_tracking_pipeline", "pipeline_task": {"pipeline_id": pipeline_id}},
                 {
@@ -292,7 +220,7 @@ class Lab:
                     "depends_on": [{"task_key": "patient_journey_tracking_pipeline"}],
                     "run_if": "ALL_DONE",
                     "notebook_task": {
-                        "notebook_path": f"{n['folder']}/data_quality_report",
+                        "notebook_path": f"{self.lab_folder}/src/notebooks/data_quality_report",
                         "source": "WORKSPACE",
                         "base_parameters": {
                             "catalog": self.catalog,
@@ -344,9 +272,9 @@ class Lab:
         pipeline_id = pipeline_id or self.find_pipeline()
         job_id = job_id or self.find_job()
         out = {}
-        folder_id = self._object_id(n["folder"]) if n else None
+        folder_id = self._object_id(f"{self.lab_folder}/src/pipeline/transformations")
         if folder_id:
-            out["Your folder (code)"] = f"{self.host}/browse/folders/{folder_id}"
+            out["Pipeline code (in your lab folder)"] = f"{self.host}/browse/folders/{folder_id}"
         if pipeline_id:
             out["Pipeline"] = f"{self.host}/pipelines/{pipeline_id}"
         if job_id:
@@ -360,7 +288,7 @@ class Lab:
             f"<li><a href='{html.escape(u)}' target='_blank'>{html.escape(k)}</a></li>" for k, u in links.items()
         ) + "</ul>"
 
-    # -- step 7: run the job -------------------------------------------------------------------
+    # -- step 6: run the job -------------------------------------------------------------------
     def run_job(self, poll_seconds=15, timeout_seconds=3600, sleep=time.sleep):
         job_id = self.find_job()
         if not job_id:
@@ -389,7 +317,7 @@ class Lab:
             sleep(poll_seconds)
             waited += poll_seconds
 
-    # -- steps 8-10: results -------------------------------------------------------------------
+    # -- steps 7-9: results --------------------------------------------------------------------
     def layer_counts(self):
         tables = [
             ("bronze", "patients_bronze"), ("bronze", "conditions_bronze"),
@@ -406,7 +334,7 @@ class Lab:
         n = self._need_start()
         path = f"{n['landing']}/reports/latest.html"
         if not os.path.exists(path):
-            raise LabError("No report yet: run the job first (step 7).")
+            raise LabError("No report yet: run the job first (step 6).")
         with open(path, encoding="utf-8") as fh:
             return fh.read()
 
@@ -415,8 +343,8 @@ class Lab:
         oid = self._object_id(f"{n['reports_folder']}/{n['report_notebook']}")
         return f"{self.host}/editor/notebooks/{oid}" if oid else None
 
-    def load_change_batch(self):
-        return self.copy_sample_data(include_delta=True)
+    def load_change_batch(self, landing=None):
+        return self.copy_sample_data(include_delta=True, landing=landing)
 
     def patient_history(self):
         scd2 = self.t("silver", "patients_scd2")
@@ -428,7 +356,7 @@ class Lab:
                 ORDER BY patient_id, __START_AT"""
         )
 
-    # -- step 11: clean up ---------------------------------------------------------------------
+    # -- step 10: clean up ----------------------------------------------------------------------
     def cleanup(self, confirm=False):
         n = self._need_start()
         if not confirm:
@@ -451,8 +379,8 @@ class Lab:
                 if not is_not_found(err):
                     raise
         try:
-            self.api("POST", "/api/2.0/workspace/delete", body={"path": n["folder"], "recursive": True})
-            done.append(f"folder {n['folder']}")
+            self.api("POST", "/api/2.0/workspace/delete", body={"path": n["reports_folder"], "recursive": True})
+            done.append(f"folder {n['reports_folder']}")
         except Exception as err:  # noqa: BLE001
             if not is_not_found(err):
                 raise
