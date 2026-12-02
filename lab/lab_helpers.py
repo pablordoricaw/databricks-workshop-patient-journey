@@ -38,6 +38,18 @@ def user_prefix(email: str) -> str:
     return re.sub(r"[^a-z0-9]", "_", email.lower())
 
 
+def lab_tags(prefix: str) -> dict:
+    """The tags on a participant's pipeline and job, which cleanup finds them by."""
+    return {"lab": LAB_MARKER, "user_prefix": prefix}
+
+
+def is_lab_object_of(tags, creator: str, email: str) -> bool:
+    """Whether a pipeline or job is this participant's lab object: it carries their lab tags and they created it
+    (tags can be copied, the creator can't). Kept free of the Lab class so the custom Vocareum session end can share it."""
+    wanted = lab_tags(user_prefix(email))
+    return all((tags or {}).get(k) == v for k, v in wanted.items()) and (creator or "").lower() == email.lower()
+
+
 def default_catalog(w, current_catalog: str) -> str:
     """The Vocareum user catalog (the email with @ and . as _) if it exists, otherwise the current catalog."""
     me = w.api_client.do("GET", "/api/2.0/preview/scim/v2/Me")["userName"]
@@ -202,7 +214,7 @@ class Lab:
                 "gold_schema": n["gold"],
             },
             "event_log": {"catalog": self.catalog, "schema": n["logs"], "name": n["event_log_name"]},
-            "tags": {"lab": LAB_MARKER, "user_prefix": n["prefix"]},
+            "tags": lab_tags(n["prefix"]),
         }
 
     def job_spec(self, pipeline_id):
@@ -212,7 +224,7 @@ class Lab:
             "max_concurrent_runs": 1,
             "queue": {"enabled": True},
             "performance_target": "PERFORMANCE_OPTIMIZED",
-            "tags": {"lab": LAB_MARKER, "user_prefix": n["prefix"]},
+            "tags": lab_tags(n["prefix"]),
             "tasks": [
                 {"task_key": "patient_journey_tracking_pipeline", "pipeline_task": {"pipeline_id": pipeline_id}},
                 {
@@ -357,32 +369,80 @@ class Lab:
         )
 
     # -- step 10: clean up ----------------------------------------------------------------------
+    def _pages(self, path, key, query):
+        query = dict(query)
+        while True:
+            page = self.api("GET", path, query=query)
+            yield from page.get(key) or []
+            if not page.get("next_page_token"):
+                return
+            query["page_token"] = page["next_page_token"]
+
+    def my_lab_pipelines(self):
+        """(id, name) of every pipeline that is your lab object (see is_lab_object_of), whatever its name."""
+        for status in self._pages("/api/2.0/pipelines", "statuses", {"max_results": 100}):
+            if (status.get("creator_user_name") or "").lower() != self.me.lower():
+                continue  # the list has no tags: only get the pipelines you created
+            try:
+                p = self.api("GET", f"/api/2.0/pipelines/{status['pipeline_id']}")
+            except Exception as err:  # noqa: BLE001
+                if is_not_found(err):
+                    continue  # deleted since the list
+                raise
+            if is_lab_object_of(p.get("spec", {}).get("tags"), p.get("creator_user_name"), self.me):
+                yield status["pipeline_id"], p.get("name") or status.get("name")
+
+    def my_lab_jobs(self):
+        """(id, name) of every job that is your lab object (see is_lab_object_of), whatever its name."""
+        for job in self._pages("/api/2.2/jobs/list", "jobs", {"limit": 100}):
+            settings = job.get("settings", {})
+            if is_lab_object_of(settings.get("tags"), job.get("creator_user_name"), self.me):
+                yield job["job_id"], settings.get("name")
+
+    def _delete_if_present(self, method, path, body=None, query=None):
+        """Delete one object; False if it was already gone."""
+        try:
+            self.api(method, path, body=body, query=query)
+            return True
+        except Exception as err:  # noqa: BLE001
+            if is_not_found(err):
+                return False
+            raise
+
+    def _owns_schema(self, schema):
+        """Whether you own the schema. Two emails can share a user prefix (jane.doe@ and jane_doe@), so a schema
+        with your name may belong to someone else."""
+        try:
+            owner = self.api("GET", f"/api/2.1/unity-catalog/schemas/{self.catalog}.{schema}").get("owner") or ""
+        except Exception as err:  # noqa: BLE001
+            if is_not_found(err):
+                return False
+            raise
+        if owner.lower() != self.me.lower():
+            self.log(f"Kept schema {schema}: it belongs to {owner}, not you.")
+            return False
+        return True
+
     def cleanup(self, confirm=False):
+        """Delete exactly your lab objects: your jobs and pipelines, your schemas (with their tables and landing
+        volume, if you own them) and your reports folder. Never your lab folder. Safe to run again."""
         n = self._need_start()
         if not confirm:
             self.log("Nothing deleted. Set I_AM_SURE = True in this cell and run it again to delete your lab.")
             return []
         done = []
-        job_id = self.find_job()
-        if job_id:
-            self.api("POST", "/api/2.2/jobs/delete", body={"job_id": job_id})
-            done.append(f"job {n['job']}")
-        pipeline_id = self.find_pipeline()
-        if pipeline_id:
-            self.api("DELETE", f"/api/2.0/pipelines/{pipeline_id}")
-            done.append(f"pipeline {n['pipeline']}")
+        for job_id, name in list(self.my_lab_jobs()):
+            if self._delete_if_present("POST", "/api/2.2/jobs/delete", body={"job_id": job_id}):
+                done.append(f"job {name}")
+        for pipeline_id, name in list(self.my_lab_pipelines()):
+            if self._delete_if_present("DELETE", f"/api/2.0/pipelines/{pipeline_id}"):
+                done.append(f"pipeline {name}")
         for layer in reversed(LAYERS):
-            try:
-                self.api("DELETE", f"/api/2.1/unity-catalog/schemas/{self.catalog}.{n[layer]}", query={"force": "true"})
+            if not self._owns_schema(n[layer]):
+                continue
+            if self._delete_if_present("DELETE", f"/api/2.1/unity-catalog/schemas/{self.catalog}.{n[layer]}", query={"force": "true"}):
                 done.append(f"schema {n[layer]}")
-            except Exception as err:  # noqa: BLE001
-                if not is_not_found(err):
-                    raise
-        try:
-            self.api("POST", "/api/2.0/workspace/delete", body={"path": n["reports_folder"], "recursive": True})
+        if self._delete_if_present("POST", "/api/2.0/workspace/delete", body={"path": n["reports_folder"], "recursive": True}):
             done.append(f"folder {n['reports_folder']}")
-        except Exception as err:  # noqa: BLE001
-            if not is_not_found(err):
-                raise
-        self.log("Deleted: " + ", ".join(done))
+        self.log("Deleted: " + (", ".join(done) if done else "nothing (already gone)"))
         return done

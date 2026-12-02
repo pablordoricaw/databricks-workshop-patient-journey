@@ -151,8 +151,8 @@ display(lab.patient_history())
 
 # MAGIC %md
 # MAGIC ## Step 10 · (Optional) Clean up
-# MAGIC Only when your instructor asks. Deletes **your** job, pipeline, tables, schemas and report folder. Change
-# MAGIC `I_AM_SURE` to `True`, then run the cell.
+# MAGIC Only when your facilitator asks. Deletes **your** job, pipeline, tables, schemas and report folder, and
+# MAGIC nobody else's. Your lab folder stays. Change `I_AM_SURE` to `True`, then run the cell. Running it again is safe.
 
 # COMMAND ----------
 

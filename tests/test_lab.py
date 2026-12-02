@@ -30,6 +30,27 @@ class FakeUC:
         self.catalogs = set()
         self.lock = threading.Lock()
         self.calls = []
+        self.pipelines = {}  # id -> {"creator", "spec"}
+        self.jobs = {}  # id -> {"creator", "settings"}
+        self.folders = set()  # workspace folder paths
+        self.page_size = 2  # small, so listing has to follow next_page_token
+
+    def add_pipeline(self, creator, name, tags):
+        pid = f"p{len(self.pipelines) + 1}"
+        self.pipelines[pid] = {"creator": creator, "spec": {"name": name, "tags": tags}}
+        return pid
+
+    def add_job(self, creator, name, tags):
+        jid = len(self.jobs) + 1
+        self.jobs[jid] = {"creator": creator, "settings": {"name": name, "tags": tags}}
+        return jid
+
+    def _page(self, items, query):
+        start = int((query or {}).get("page_token") or 0)
+        page = {"items": items[start:start + self.page_size]}
+        if start + self.page_size < len(items):
+            page["next_page_token"] = str(start + self.page_size)
+        return page
 
     def client(self, me):
         uc = self
@@ -54,6 +75,54 @@ class FakeUC:
                     return {"name": name}
                 if path == "/api/2.1/unity-catalog/volumes":
                     return {}
+                if path == "/api/2.0/pipelines" and method == "POST":
+                    pid = uc.add_pipeline(me, body["name"], body.get("tags"))
+                    uc.pipelines[pid]["spec"] = body
+                    return {"pipeline_id": pid}
+                if path == "/api/2.0/pipelines" and method == "GET":
+                    # like the real list: no tags, so callers have to get each pipeline to see them
+                    page = uc._page([{"pipeline_id": k, "name": v["spec"]["name"], "creator_user_name": v["creator"]}
+                                     for k, v in uc.pipelines.items()], query)
+                    return {"statuses": page.pop("items"), **page}
+                if path.startswith("/api/2.0/pipelines/"):
+                    pid = path.rsplit("/", 1)[1]
+                    if pid not in uc.pipelines:
+                        raise ApiError("RESOURCE_DOES_NOT_EXIST", f"Pipeline {pid} does not exist")
+                    if method == "GET":
+                        p = uc.pipelines[pid]
+                        return {"pipeline_id": pid, "name": p["spec"]["name"], "creator_user_name": p["creator"], "spec": p["spec"]}
+                    if method == "PUT":
+                        uc.pipelines[pid]["spec"] = body
+                        return {}
+                    if method == "DELETE":
+                        del uc.pipelines[pid]
+                        return {}
+                if path == "/api/2.2/jobs/create":
+                    return {"job_id": uc.add_job(me, body["name"], body.get("tags"))}
+                if path == "/api/2.2/jobs/reset":
+                    uc.jobs[body["job_id"]]["settings"] = body["new_settings"]
+                    return {}
+                if path == "/api/2.2/jobs/list":
+                    jobs = [{"job_id": k, "creator_user_name": v["creator"], "settings": v["settings"]} for k, v in uc.jobs.items()
+                            if not (query or {}).get("name") or v["settings"]["name"] == query["name"]]
+                    page = uc._page(jobs, query)
+                    return {"jobs": page.pop("items"), "has_more": "next_page_token" in page, **page}
+                if path == "/api/2.2/jobs/delete":
+                    if body["job_id"] not in uc.jobs:
+                        raise ApiError("RESOURCE_DOES_NOT_EXIST", f"Job {body['job_id']} does not exist")
+                    del uc.jobs[body["job_id"]]
+                    return {}
+                if path == "/api/2.0/workspace/delete":
+                    gone = {f for f in uc.folders if f == body["path"] or f.startswith(body["path"] + "/")}
+                    if not gone:
+                        raise ApiError("RESOURCE_DOES_NOT_EXIST", f"Path ({body['path']}) doesn't exist.")
+                    uc.folders -= gone
+                    return {}
+                if path.startswith("/api/2.1/unity-catalog/schemas/") and method == "GET":
+                    name = path.rsplit(".", 1)[1]
+                    if name not in uc.schemas:
+                        raise ApiError("SCHEMA_DOES_NOT_EXIST", "does not exist")
+                    return {"name": name, **uc.schemas[name]}
                 if path.startswith("/api/2.1/unity-catalog/schemas/") and method == "DELETE":
                     name = path.rsplit(".", 1)[1]
                     if name not in uc.schemas:
@@ -201,19 +270,65 @@ def test_run_job_waits_and_reports_the_result():
     assert logs[-1] == "Finished: SUCCESS" and any("QUEUED" in line for line in logs)
 
 
-def test_cleanup_needs_confirmation_and_removes_only_your_schemas():
+def set_up_lab(uc, me):
+    lab = lab_for(uc, me)
+    lab.start()
+    lab.create_storage()
+    lab.create_pipeline_and_job()
+    uc.folders |= {lab.lab_folder, f"{lab.lab_folder}/lab", lab.n["reports_folder"]}
+    return lab
+
+
+def test_cleanup_deletes_your_lab_objects_and_leaves_everyone_elses():
     uc = FakeUC()
-    a = lab_for(uc, "a@lab.example")
-    b = lab_for(uc, "b@lab.example")
-    for lab in (a, b):
-        lab.start()
-        lab.create_storage()
-    assert a.cleanup(confirm=False) == [] and len(uc.schemas) == 10
-    done = a.cleanup(confirm=True)
-    assert sum(d.startswith("schema ") for d in done) == 5
+    a, b = set_up_lab(uc, "a@lab.example"), set_up_lab(uc, "b@lab.example")
+    a_tags = {"lab": lh.LAB_MARKER, "user_prefix": a.n["prefix"]}
+    uc.add_pipeline("a@lab.example", "renamed in the UI", a_tags)  # still a's, whatever its name
+    uc.add_job("a@lab.example", "renamed in the UI", a_tags)
+    uc.add_pipeline("a@lab.example", "a's own pipeline, not from the lab", {})
+    uc.add_pipeline("b@lab.example", a.n["pipeline"], a_tags)  # b copied a's name and tags
+    uc.add_job("b@lab.example", a.n["job"], a_tags)
+
+    a.cleanup(confirm=True)
+
     assert sorted(uc.schemas) == sorted(b.n[layer] for layer in lh.LAYERS)
-    deleted_paths = [c for c in uc.calls if c[2] == "/api/2.0/workspace/delete"]
-    assert deleted_paths and all(me == "a@lab.example" for me, _, _ in deleted_paths)
+    assert sorted((p["creator"], p["spec"]["name"]) for p in uc.pipelines.values()) == [
+        ("a@lab.example", "a's own pipeline, not from the lab"),
+        ("b@lab.example", a.n["pipeline"]),
+        ("b@lab.example", b.n["pipeline"]),
+    ]
+    assert sorted((j["creator"], j["settings"]["name"]) for j in uc.jobs.values()) == [
+        ("b@lab.example", a.n["job"]),
+        ("b@lab.example", b.n["job"]),
+    ]
+    assert uc.folders == {a.lab_folder, f"{a.lab_folder}/lab", b.lab_folder, f"{b.lab_folder}/lab", b.n["reports_folder"]}
+
+
+def test_cleanup_leaves_schemas_with_your_names_that_someone_else_owns():
+    # jane.doe@ and jane_doe@ share a user prefix; the one who created the schemas owns them
+    uc = FakeUC()
+    owner = set_up_lab(uc, "jane.doe@lab.example")
+    other = lab_for(uc, "jane_doe@lab.example")
+    other.start()
+    assert other.n["prefix"] == owner.n["prefix"]
+    other.cleanup(confirm=True)
+    assert sorted(uc.schemas) == sorted(owner.n[layer] for layer in lh.LAYERS)
+
+
+def test_cleanup_deletes_nothing_until_you_confirm():
+    uc = FakeUC()
+    a = set_up_lab(uc, "a@lab.example")
+    before = (dict(uc.schemas), dict(uc.pipelines), dict(uc.jobs), set(uc.folders))
+    assert a.cleanup() == [] and a.cleanup(confirm=False) == []
+    assert (uc.schemas, uc.pipelines, uc.jobs, uc.folders) == before
+
+
+def test_cleanup_twice_is_safe():
+    uc = FakeUC()
+    a = set_up_lab(uc, "a@lab.example")
+    assert sorted(d.split()[0] for d in a.cleanup(confirm=True)) == ["folder", "job", "pipeline"] + ["schema"] * 5
+    assert a.cleanup(confirm=True) == []
+    assert not uc.schemas and not uc.pipelines and not uc.jobs and uc.folders == {a.lab_folder, f"{a.lab_folder}/lab"}
 
 
 def test_participant_notebook_calls_only_existing_helpers_and_is_rendered_fully():
@@ -281,3 +396,20 @@ def test_every_magic_cell_starts_with_its_magic_command(notebook):
         lines = [line for line in cell.strip().splitlines() if line]
         if lines and lines[0].startswith("# MAGIC"):
             assert re.match(r"# MAGIC %\w+", lines[0]), lines[0]
+
+
+JANE = "jane.doe@acme.com"
+JANE_TAGS = {"lab": lh.LAB_MARKER, "user_prefix": "jane_doe_acme_com"}
+
+
+@pytest.mark.parametrize("tags, creator, mine", [
+    (JANE_TAGS, JANE, True),
+    ({**JANE_TAGS, "team": "x"}, JANE, True),
+    (JANE_TAGS, "bob@acme.com", False),  # someone else made it, even if they copied Jane's tags
+    ({**JANE_TAGS, "user_prefix": "bob_acme_com"}, JANE, False),
+    ({"user_prefix": "jane_doe_acme_com"}, JANE, False),  # not a lab object
+    ({}, JANE, False),
+    (None, JANE, False),
+])
+def test_a_lab_object_is_yours_only_with_the_lab_tag_your_prefix_and_you_as_creator(tags, creator, mine):
+    assert lh.is_lab_object_of(tags, creator, JANE) is mine
