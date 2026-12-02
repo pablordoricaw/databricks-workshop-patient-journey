@@ -120,7 +120,7 @@ The cell also links to **Your report notebook**. It is the same report as a note
 
 Four patients have moved to a new city. Run the cell under **Step 9**. It copies their new records into your landing volume, runs the job again (another 3 to 6 minutes), then shows their history.
 
-**Expected output:** a table with **8 rows**: 4 patients, each with their **old** city (with a *valid_to* date, *is_current = false*) and their **new** city (*is_current = true*). Your pipeline kept both versions automatically; that is SCD Type 2. Your row counts now include them: patients_scd2 has 23,457 rows, 4 of them closed. The cell also runs `lab.check()` against the counts with the change batch. Don't run a full refresh from now on: it would read the change batch together with the old files, and the history would be lost.
+**Expected output:** a table with **8 rows**: 4 patients, each with their **old** city (with a *valid_to* date, *is_current = false*) and their **new** city (*is_current = true*). Your pipeline kept both versions automatically; that is SCD Type 2. Your row counts now include them: patients_scd2 has 23,457 rows, 4 of them closed. The cell also runs `lab.check()` against the counts with the change batch. If `lab.check()` points at a bronze or silver table, fix it and run `lab.run_job(full_refresh=True)` as before: the history is ordered by when each file arrived in your landing volume, so a full refresh keeps it.
 
 **Note:** your data quality report now describes this second run, which only processed the 4 new records.
 
@@ -143,7 +143,7 @@ In the cell under **Step 10**, change `I_AM_SURE = False` to `I_AM_SURE = True`,
 | *The job run did not succeed* (after *Finished: FAILED*, *CANCELED* or *SUCCESS_WITH_FAILURES*) | The message names the tasks that failed and ends with the job run link. Open it, click the red task, and read the error. Then run the same cell (Step 6 or Step 9) again. If it fails twice, ask your facilitator. |
 | *No report yet: run the job first* | Finish Step 6 (Finished: SUCCESS), then run Step 8 again. |
 | `lab.check()` says a table *doesn't exist yet* | Run the job (Step 6), then `lab.check()` again. |
-| `lab.check()` still shows the same count after your fix | If the table is in bronze or silver, run `lab.run_job(full_refresh=True)`, then `lab.check()` again. After Step 9, ask your facilitator first: a full refresh then loses the patient history. |
+| `lab.check()` still shows the same count after your fix | If the table is in bronze or silver, run `lab.run_job(full_refresh=True)`, then `lab.check()` again. This is safe after Step 9 too: the patient history is ordered by when each file arrived, so a full refresh keeps it. |
 | Some tables show 0 written records in the report | Normal on a rerun: the pipeline only processes new files. |
 | Cleanup says *Nothing deleted* | Set `I_AM_SURE = True` in that cell and run it again. |
 

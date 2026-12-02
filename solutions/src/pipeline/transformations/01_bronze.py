@@ -23,11 +23,9 @@ def raw_csv(folder):
         # TODO-STUB
         # TODO-END
         .load(f"{LANDING_PATH}/{folder}")
-        # TODO-BEGIN: also keep the file metadata, the hidden _metadata column ("*" leaves hidden columns out)
+        # "*" leaves out the hidden _metadata column (the file's path, name, size and modification time), so it is
+        # named. Silver reads the modification time from it to order the patient history.
         .select("*", F.current_timestamp().alias("ingestion_time"), "_metadata")
-        # TODO-STUB
-        # .select("*", F.current_timestamp().alias("ingestion_time"))
-        # TODO-END
     )
 
 

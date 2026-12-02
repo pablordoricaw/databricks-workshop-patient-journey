@@ -40,7 +40,8 @@ def patient_date(column):
         city STRING,
         state STRING,
         gender STRING,
-        ingestion_time TIMESTAMP
+        ingestion_time TIMESTAMP,
+        file_time TIMESTAMP
     """,
 )
 @dp.expect_or_drop("valid_patient_id", "patient_id IS NOT NULL")
@@ -59,6 +60,9 @@ def patients_silver():
         F.col("STATE").alias("state"),
         F.col("GENDER").alias("gender"),
         "ingestion_time",
+        # When the record's file arrived in the landing volume. Unlike ingestion_time, a full refresh reads it again
+        # from the file, so it still puts the change batch after the base files.
+        F.col("_metadata.file_modification_time").alias("file_time"),
     )
 
 
@@ -101,10 +105,10 @@ def conditions_silver():
     )
 
 
-# Load the change batch (lab notebook Step 9) after the initial run so its rows get a later
-# ingestion_time than the base rows they replace.
+# The change batch (lab notebook Step 9) is copied to the landing volume after the base files, so its file_time is
+# later than that of the base records it replaces, even after a full refresh.
 # The schema is declared so the table has the SCD Type 2 columns (__START_AT, __END_AT) even before a flow fills
-# it: gold reads __END_AT. Both have the type of the sequence_by column.
+# it: gold reads __END_AT. Both are file times (file_time, the sequence_by column), so they have its type, TIMESTAMP.
 dp.create_streaming_table(
     name=f"{SILVER}.patients_scd2",
     comment="SCD Type 2 history of patient records",
@@ -123,14 +127,15 @@ dp.create_streaming_table(
 )
 
 # Until the flow fills patients_scd2, it stays empty, and so does gold. The flow orders each patient's records by
-# ingestion_time but doesn't keep that column (the history has __START_AT and __END_AT instead).
-# TODO: keep every version of each patient: an AUTO CDC flow from patients_silver, keyed by patient_id, sequenced by ingestion_time, as SCD Type 2
+# file_time and keeps neither time column (the history has __START_AT and __END_AT instead).
+# TODO: keep every version of each patient: an AUTO CDC flow from patients_silver, keyed by patient_id, sequenced by file_time, as SCD Type 2
 # A stand-in for the flow, because a streaming table needs one to plan. It adds no rows: replace it.
 @dp.append_flow(target=f"{SILVER}.patients_scd2")
 def patients_scd2_stand_in():
     return (
         spark.readStream.table(f"{SILVER}.patients_silver")
         .where(F.lit(False))
-        .withColumnRenamed("ingestion_time", "__START_AT")
+        .drop("ingestion_time")
+        .withColumnRenamed("file_time", "__START_AT")
         .withColumn("__END_AT", F.lit(None).cast("timestamp"))
     )

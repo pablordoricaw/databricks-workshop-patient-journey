@@ -38,9 +38,18 @@ def test_silver_types_and_checks_the_data_and_keeps_the_patient_history():
         "patients_scd2": {
             "kind": "streaming_table",
             "expectations": {},
-            "auto_cdc": {"source": "patients_silver", "keys": ["patient_id"], "scd_type": 2},
+            "auto_cdc": {"source": "patients_silver", "keys": ["patient_id"], "sequence_by": "file_time",
+                         "except_columns": ["ingestion_time", "file_time"], "scd_type": 2},
         },
     }
+
+
+def test_the_patient_history_is_ordered_by_when_each_patient_file_arrived():
+    # A full refresh reads every file again in one batch, so ingestion_time would be the same for a patient's old and
+    # new record. The file's arrival time is read from the file each time, so the change batch still comes last.
+    columns = pc.declared_columns(layer("02_silver"))
+    assert {"ingestion_time", "file_time"} <= set(columns["patients_silver"])
+    assert not {"ingestion_time", "file_time"} & set(columns["patients_scd2"])
 
 
 def test_gold_declares_the_two_materialized_views():

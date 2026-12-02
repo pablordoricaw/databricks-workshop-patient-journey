@@ -63,7 +63,7 @@ def datasets(tree: ast.Module) -> dict:
     """What a pipeline file declares: {table: {"kind": ..., "expectations": {name: action}, ...}}.
 
     kind is "streaming_table" (@dp.table or dp.create_streaming_table) or "materialized_view". An AUTO CDC
-    flow adds "auto_cdc" to its target: source table, keys and SCD type."""
+    flow adds "auto_cdc" to its target: source table, keys, sequencing column, the columns it leaves out and SCD type."""
     found = {}
     for node in tree.body:
         if isinstance(node, ast.FunctionDef):
@@ -87,8 +87,23 @@ def datasets(tree: ast.Module) -> dict:
                 found[_short_name(kw["target"])]["auto_cdc"] = {
                     "source": _short_name(kw["source"]),
                     "keys": [ast.literal_eval(k) for k in kw["keys"].elts],
+                    "sequence_by": ast.literal_eval(kw["sequence_by"]),
+                    "except_columns": ast.literal_eval(kw["except_column_list"]) if "except_column_list" in kw else [],
                     "scd_type": int(ast.literal_eval(kw["stored_as_scd_type"])),
                 }
+    return found
+
+
+def declared_columns(tree: ast.Module) -> dict:
+    """The column names of each table declared with an explicit schema= string: {table: [column, ...]}."""
+    found = {}
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call) or _dotted(node.func) not in ("dp.table", "dp.create_streaming_table"):
+            continue
+        kw = _kwargs(node)
+        if "schema" in kw and "name" in kw:
+            schema = ast.literal_eval(kw["schema"])
+            found[_short_name(kw["name"])] = [c.split()[0] for c in schema.split(",") if c.strip()]
     return found
 
 

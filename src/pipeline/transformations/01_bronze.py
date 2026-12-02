@@ -20,8 +20,9 @@ def raw_csv(folder):
         # Bronze keeps the files as they are. The change batch writes its dates differently (M/d/yy), and silver parses both.
         # TODO: keep every column a string: tell Auto Loader not to infer the column types
         .load(f"{LANDING_PATH}/{folder}")
-        # TODO: also keep the file metadata, the hidden _metadata column ("*" leaves hidden columns out)
-        .select("*", F.current_timestamp().alias("ingestion_time"))
+        # "*" leaves out the hidden _metadata column (the file's path, name, size and modification time), so it is
+        # named. Silver reads the modification time from it to order the patient history.
+        .select("*", F.current_timestamp().alias("ingestion_time"), "_metadata")
     )
 
 

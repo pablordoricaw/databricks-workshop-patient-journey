@@ -57,7 +57,7 @@ EXPECTED_COUNTS = {
 
 _FILES_HINT = ("does raw_csv read every file in its folder of the landing volume, and has the job run since the files were copied "
                "(Step 4, and Step 9 for the change batch)?")
-_SCD2_HINT = "is the AUTO CDC flow from patients_silver declared, keyed by patient_id, sequenced by ingestion_time and stored as SCD Type 2?"
+_SCD2_HINT = "is the AUTO CDC flow from patients_silver declared, keyed by patient_id, sequenced by file_time and stored as SCD Type 2?"
 _SUMMARY_HINT = ("does it keep only the active conditions of living patients, and count each patient once per condition and "
                  "city?")
 _WARN_ONLY_HINT = "is an expectation dropping rows that it should only warn about (expect)?"
@@ -73,13 +73,10 @@ CHECK_HINTS = {
                             "does it join the current patients (__END_AT IS NULL) to all their conditions?"),
     "active_conditions_summary": (_SUMMARY_HINT, _SUMMARY_HINT),
 }
+# Safe after the change batch too: the patient history is sequenced by when each file arrived (file_time), which a full
+# refresh reads again from the files, so the change batch still comes after the base files.
 _REFRESH_NOTE = ("After you fix a streaming table, run lab.run_job(full_refresh=True): a normal run only reads new files, "
                  "so it leaves the rows already there as they were.")
-# A full refresh reads every file in one batch, so the change batch would get the same ingestion_time as the base files
-# and the patient history (patients_scd2) could no longer tell which record came last.
-_REFRESH_NOTE_AFTER_CHANGE_BATCH = ("After you fix a streaming table, ask your facilitator before you run it again: a full "
-                                    "refresh now would read the change batch together with the base files and lose the "
-                                    "patient history.")
 
 
 def check_layers(counts: dict, change_batch_loaded: bool) -> list:
@@ -100,7 +97,7 @@ def check_layers(counts: dict, change_batch_loaded: bool) -> list:
                 hint = CHECK_HINTS[table][0 if n > want else 1]
                 problem = f"{table} has {n:,} rows, expected {want:,}: {hint}"
                 if layer in STREAMING_LAYERS:
-                    problem += " " + (_REFRESH_NOTE_AFTER_CHANGE_BATCH if change_batch_loaded else _REFRESH_NOTE)
+                    problem += " " + _REFRESH_NOTE
             else:
                 continue
             lines.append(f"{layer}: {problem}")
@@ -274,6 +271,8 @@ class Lab:
                 if os.path.exists(target) and os.path.getsize(target) == os.path.getsize(f"{src}/{name}"):
                     skipped += 1
                     continue
+                # copyfile, not copy2: the copy must get the time it landed. The patient history is ordered by each
+                # file's modification time, so the change batch has to be later than the base files.
                 shutil.copyfile(f"{src}/{name}", target)
                 copied += 1
         self.log(f"{copied} file(s) copied, {skipped} already there -> {landing}")

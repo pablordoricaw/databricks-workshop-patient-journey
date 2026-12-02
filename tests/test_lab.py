@@ -1,5 +1,6 @@
 """Workshop lab: per-participant names, specs, copy and cleanup (offline)."""
 
+import os
 import re
 import sys
 
@@ -179,14 +180,25 @@ def test_create_storage_is_idempotent():
     assert len(volumes) == 2  # asked twice, the second time it already exists
 
 
-def test_copy_sample_data_reads_the_lab_folder_and_holds_back_the_change_batch(tmp_path):
+def lab_with_sample_data(tmp_path, files_per_folder, mtime=None):
+    """A started lab whose lab folder has the given number of sample files in each data folder.
+
+    mtime maps a data folder to the modification time its files get (seconds), to stand for an older or newer copy."""
     lab_folder = tmp_path / "databricks-workshop-patient-journey"
-    for sub, count in (("patients", 8), ("conditions", 8), ("patients_delta", 1)):
+    for sub, count in files_per_folder.items():
         (lab_folder / "data" / sub).mkdir(parents=True)
         for i in range(count):
-            (lab_folder / "data" / sub / f"{sub}-{i:05d}.csv.gz").write_bytes(b"x" * (i + 1))
+            source = lab_folder / "data" / sub / f"{sub}-{i:05d}.csv.gz"
+            source.write_bytes(b"x" * (i + 1))
+            if mtime and sub in mtime:
+                os.utime(source, (mtime[sub], mtime[sub]))
     lab = lab_for(FakeUC(), "a@lab.example", lab_folder=str(lab_folder))
     lab.start()
+    return lab
+
+
+def test_copy_sample_data_reads_the_lab_folder_and_holds_back_the_change_batch(tmp_path):
+    lab = lab_with_sample_data(tmp_path, {"patients": 8, "conditions": 8, "patients_delta": 1})
     landing = tmp_path / "landing"
     assert lab.copy_sample_data(landing=str(landing)) == {"copied": 16, "skipped": 0}
     assert sorted(p.name for p in landing.iterdir()) == ["conditions", "patients"]
@@ -194,6 +206,21 @@ def test_copy_sample_data_reads_the_lab_folder_and_holds_back_the_change_batch(t
     assert lab.load_change_batch(landing=str(landing))["copied"] == 1
     assert sorted(p.name for p in (landing / "patients").iterdir())[-1] == "patients_delta-00000.csv.gz"
     assert not (landing / "patients_delta").exists()
+
+
+def test_the_change_batch_lands_later_than_the_base_files_even_when_its_source_file_is_older(tmp_path):
+    # The patient history is ordered by each file's modification time in the landing volume, so a copy must give the
+    # file the time it landed, not the time it has in the lab folder. The base sources are dated in the future, so
+    # a copy that kept the source times would put them after the change batch.
+    future, past = 4_000_000_000, 1_000_000_000
+    lab = lab_with_sample_data(tmp_path, {"patients": 1, "conditions": 1, "patients_delta": 1},
+                               mtime={"patients": future, "conditions": future, "patients_delta": past})
+    landing = tmp_path / "landing"
+    lab.copy_sample_data(landing=str(landing))
+    lab.load_change_batch(landing=str(landing))
+    base, delta = (os.stat(landing / "patients" / name).st_mtime_ns
+                   for name in ("patients-00000.csv.gz", "patients_delta-00000.csv.gz"))
+    assert base < future * 10**9 and delta > base
 
 
 def test_pipeline_spec_matches_the_pipeline_code_and_is_namespaced():
@@ -489,10 +516,12 @@ def test_check_reminds_you_a_fixed_streaming_table_needs_a_full_refresh_but_not_
     assert "full" not in gold and gold.startswith("gold: active_conditions_summary has 1,221,626 rows, expected 26,471")
 
 
-def test_check_after_the_change_batch_warns_that_a_full_refresh_would_lose_the_patient_history():
-    # A full refresh reads the change batch in the same batch as the base files, so both get the same ingestion_time.
-    line = lh.check_layers({**AFTER, "patients_silver": AFTER["patients_silver"] + 8}, change_batch_loaded=True)[1]
-    assert "full_refresh=True" not in line and "facilitator" in line
+def test_check_after_the_change_batch_still_tells_you_to_run_a_full_refresh():
+    # The patient history is sequenced by when each file arrived, so a full refresh after the change batch keeps it.
+    after = lh.check_layers({**AFTER, "patients_silver": AFTER["patients_silver"] + 8}, change_batch_loaded=True)[1]
+    before = lh.check_layers({**BEFORE, "patients_silver": BEFORE["patients_silver"] + 8}, change_batch_loaded=False)[1]
+    assert "lab.run_job(full_refresh=True)" in after and "facilitator" not in after
+    assert after.split(": is ")[1] == before.split(": is ")[1]  # the same hint and refresh note
 
 
 def test_check_says_which_table_does_not_exist_yet():
