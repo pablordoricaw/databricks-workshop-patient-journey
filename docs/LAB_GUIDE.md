@@ -63,10 +63,10 @@ Run the cell under **Step 5**.
 **Expected output:** *Pipeline created: …_patient_journey_pipeline*, *Job created: …_patient_journey_job* and links. Open the **Pipeline code (in your lab folder)** link and read the three Python files. They *are* the pipeline:
 
 - **01_bronze.py** reads the raw CSV files with Auto Loader into two bronze tables, exactly as they arrive.
-  It has one exercise for you, marked `# TODO:`. Replace the code under the hint with your own. The pipeline
-  still runs if you leave it as it is.
-- **02_silver.py** types and cleans the data, and checks it with **expectations** (data quality rules such as *valid_gender*). **patients_scd2** keeps the history of every patient record (SCD Type 2).
+- **02_silver.py** types and cleans the data, and checks it with **expectations** (data quality rules such as *valid_gender*): a warning (`expect`) counts the rows that fail, a drop (`expect_or_drop`) also leaves them out. **patients_scd2** keeps the history of every patient record (SCD Type 2).
 - **03_gold.py** builds the analytics: current patients with their conditions, and active conditions by city.
+
+Each file has exercises for you, each marked `# TODO:`. Replace the code under the hint with your own. The pipeline runs even before you do, so you can run the job first and fill them in afterwards: `lab.check()` in Step 7 tells you which table still needs work.
 
 ## Part 2 · Run it (5–10 minutes)
 
@@ -80,11 +80,13 @@ Run the cell under **Step 6**. The cell keeps printing progress until the job fi
 
 ## Part 3 · Explore the results (15 minutes)
 
-### Step 7 · Look at the results
+### Step 7 · Check each layer, then look at the results
 
-Run the two cells under **Step 7**.
+Run the first cell under **Step 7**, `lab.check()`. It compares each layer's row counts with the completed pipeline's, and prints one line per layer: **OK**, or the first table that is off, with a hint. For example: *silver: patients_silver has 23,461 rows, expected 23,453: is valid_gender dropping the patients that fail it (expect_or_drop)?*
 
-The first shows how many rows each table has. You should see:
+Fill in that exercise, then run the job again and run `lab.check()` again, until every layer says **OK**. After you change a bronze or silver file, run the job with `lab.run_job(full_refresh=True)`: bronze and silver are **streaming tables**, and a normal run only reads new files, so it doesn't apply your fix to the rows already there. Gold tables (**materialized views**) are rebuilt on every run.
+
+Then run the other two cells. The first shows how many rows each table has. When every layer is OK, you see:
 
 | Table | Rows |
 |---|---|
@@ -102,7 +104,7 @@ The second lists the most common active **clinical disorders** among living pati
 
 Run the cell under **Step 8**. The report appears in the notebook. It lists every table, how many rows were written and dropped, and every data quality rule.
 
-**Look for:** *patients_silver* dropped **8 rows** (0.03%). Those 8 patients have gender **Male** or **Female** instead of **M** or **F**, so the **valid_gender** rule removed them. Every other rule shows 0 failures.
+**Look for:** once your *valid_gender* rule drops rows, *patients_silver* dropped **8 rows** (0.03%). Those 8 patients have gender **Male** or **Female** instead of **M** or **F**, so the **valid_gender** rule removed them. Every other rule shows 0 failures.
 
 The cell also links to **Your report notebook**. It is the same report as a notebook: anyone you share it with can read it without running anything. The job refreshes it on every run.
 
@@ -118,7 +120,7 @@ The cell also links to **Your report notebook**. It is the same report as a note
 
 Four patients have moved to a new city. Run the cell under **Step 9**. It copies their new records into your landing volume, runs the job again (another 3 to 6 minutes), then shows their history.
 
-**Expected output:** a table with **8 rows**: 4 patients, each with their **old** city (with a *valid_to* date, *is_current = false*) and their **new** city (*is_current = true*). Your pipeline kept both versions automatically; that is SCD Type 2. Your row counts now include them: patients_scd2 has 23,457 rows, 4 of them closed.
+**Expected output:** a table with **8 rows**: 4 patients, each with their **old** city (with a *valid_to* date, *is_current = false*) and their **new** city (*is_current = true*). Your pipeline kept both versions automatically; that is SCD Type 2. Your row counts now include them: patients_scd2 has 23,457 rows, 4 of them closed. The cell also runs `lab.check()` against the counts with the change batch. Don't run a full refresh from now on: it would read the change batch together with the old files, and the history would be lost.
 
 **Note:** your data quality report now describes this second run, which only processed the 4 new records.
 
@@ -140,6 +142,8 @@ In the cell under **Step 10**, change `I_AM_SURE = False` to `I_AM_SURE = True`,
 | Step 6 shows **QUEUED** or **PENDING** for a few minutes | Many people are running at once. Wait; it starts automatically. |
 | *The job run did not succeed* (after *Finished: FAILED*, *CANCELED* or *SUCCESS_WITH_FAILURES*) | The message names the tasks that failed and ends with the job run link. Open it, click the red task, and read the error. Then run the same cell (Step 6 or Step 9) again. If it fails twice, ask your facilitator. |
 | *No report yet: run the job first* | Finish Step 6 (Finished: SUCCESS), then run Step 8 again. |
+| `lab.check()` says a table *doesn't exist yet* | Run the job (Step 6), then `lab.check()` again. |
+| `lab.check()` still shows the same count after your fix | If the table is in bronze or silver, run `lab.run_job(full_refresh=True)`, then `lab.check()` again. After Step 9, ask your facilitator first: a full refresh then loses the patient history. |
 | Some tables show 0 written records in the report | Normal on a rerun: the pipeline only processes new files. |
 | Cleanup says *Nothing deleted* | Set `I_AM_SURE = True` in that cell and run it again. |
 

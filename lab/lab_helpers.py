@@ -30,6 +30,87 @@ class LabError(Exception):
     pass
 
 
+# -- lab.check(): each layer's row counts ------------------------------------------------------------
+
+# The tables lab.check() counts, layer by layer. Bronze and silver are streaming tables, gold materialized views.
+CHECKED_TABLES = (
+    ("bronze", "patients_bronze"), ("bronze", "conditions_bronze"),
+    ("silver", "patients_silver"), ("silver", "conditions_silver"), ("silver", "patients_scd2"),
+    ("gold", "patients_conditions"), ("gold", "active_conditions_summary"),
+)
+STREAMING_LAYERS = ("bronze", "silver")
+
+# What the completed pipeline gives on the sample data. tests/test_data_contract.py checks these against
+# scripts/expected_counts.py, which computes them from the files in data/.
+EXPECTED_COUNTS = {
+    "before_change_batch": {
+        "patients_bronze": 23_461, "conditions_bronze": 1_222_410,
+        "patients_silver": 23_453, "conditions_silver": 1_222_410, "patients_scd2": 23_453,
+        "patients_conditions": 1_221_626, "active_conditions_summary": 26_471,
+    },
+    "after_change_batch": {
+        "patients_bronze": 23_465, "conditions_bronze": 1_222_410,
+        "patients_silver": 23_457, "conditions_silver": 1_222_410, "patients_scd2": 23_457,
+        "patients_conditions": 1_221_626, "active_conditions_summary": 26_471,
+    },
+}
+
+_FILES_HINT = ("does raw_csv read every file in its folder of the landing volume, and has the job run since the files were copied "
+               "(Step 4, and Step 9 for the change batch)?")
+_SCD2_HINT = "is the AUTO CDC flow from patients_silver declared, keyed by patient_id, sequenced by ingestion_time and stored as SCD Type 2?"
+_SUMMARY_HINT = ("does it keep only the active conditions of living patients, and count each patient once per condition and "
+                 "city?")
+_WARN_ONLY_HINT = "is an expectation dropping rows that it should only warn about (expect)?"
+# The hint for each table: (too many rows, too few rows).
+CHECK_HINTS = {
+    "patients_bronze": (_FILES_HINT, _FILES_HINT),
+    "conditions_bronze": (_FILES_HINT, _FILES_HINT),
+    "patients_silver": ("is valid_gender dropping the patients that fail it (expect_or_drop)? A warning (expect) keeps them.",
+                        _WARN_ONLY_HINT),
+    "conditions_silver": ("are the drop expectations (expect_or_drop) in place?", _WARN_ONLY_HINT),
+    "patients_scd2": (_SCD2_HINT, _SCD2_HINT),
+    "patients_conditions": ("does it join only the current patients (__END_AT IS NULL) to their conditions?",
+                            "does it join the current patients (__END_AT IS NULL) to all their conditions?"),
+    "active_conditions_summary": (_SUMMARY_HINT, _SUMMARY_HINT),
+}
+_REFRESH_NOTE = ("After you fix a streaming table, run lab.run_job(full_refresh=True): a normal run only reads new files, "
+                 "so it leaves the rows already there as they were.")
+# A full refresh reads every file in one batch, so the change batch would get the same ingestion_time as the base files
+# and the patient history (patients_scd2) could no longer tell which record came last.
+_REFRESH_NOTE_AFTER_CHANGE_BATCH = ("After you fix a streaming table, ask your facilitator before you run it again: a full "
+                                    "refresh now would read the change batch together with the base files and lose the "
+                                    "patient history.")
+
+
+def check_layers(counts: dict, change_batch_loaded: bool) -> list:
+    """One line per layer: OK, the first table whose row count is off (with a hint), or not checked yet.
+
+    counts maps each table in CHECKED_TABLES to its row count, or None if it doesn't exist."""
+    expected = EXPECTED_COUNTS["after_change_batch" if change_batch_loaded else "before_change_batch"]
+    lines, failed = [], None
+    for layer in dict.fromkeys(layer for layer, _ in CHECKED_TABLES):
+        if failed:
+            lines.append(f"{layer}: not checked until {failed} is right")
+            continue
+        for table in (t for l, t in CHECKED_TABLES if l == layer):
+            n, want = counts.get(table), expected[table]
+            if n is None:
+                problem = f"{table} doesn't exist yet: run the job."
+            elif n != want:
+                hint = CHECK_HINTS[table][0 if n > want else 1]
+                problem = f"{table} has {n:,} rows, expected {want:,}: {hint}"
+                if layer in STREAMING_LAYERS:
+                    problem += " " + (_REFRESH_NOTE_AFTER_CHANGE_BATCH if change_batch_loaded else _REFRESH_NOTE)
+            else:
+                continue
+            lines.append(f"{layer}: {problem}")
+            failed = layer
+            break
+        else:
+            lines.append(f"{layer}: OK")
+    return lines
+
+
 def is_already_exists(err: Exception) -> bool:
     code = str(getattr(err, "error_code", "") or "")
     return code in ("SCHEMA_ALREADY_EXISTS", "RESOURCE_ALREADY_EXISTS", "ALREADY_EXISTS") or "already exists" in str(err).lower()
@@ -309,11 +390,14 @@ class Lab:
         ) + "</ul>"
 
     # -- step 6: run the job -------------------------------------------------------------------
-    def run_job(self, poll_seconds=15, timeout_seconds=3600, sleep=time.sleep):
+    def run_job(self, full_refresh=False, poll_seconds=15, timeout_seconds=3600, sleep=time.sleep):
+        """Run your job and wait for it. full_refresh=True rebuilds every table from all the files in your landing
+        volume, which a fix to a streaming table (bronze, silver) needs to reach the rows it already has."""
         job_id = self.find_job()
         if not job_id:
             raise LabError("No job yet: run the 'Create your pipeline and job' cell first.")
-        run_id = self.api("POST", "/api/2.2/jobs/run-now", body={"job_id": job_id})["run_id"]
+        body = {"job_id": job_id, **({"pipeline_params": {"full_refresh": True}} if full_refresh else {})}
+        run_id = self.api("POST", "/api/2.2/jobs/run-now", body=body)["run_id"]
         url = f"{self.host}/jobs/{job_id}/runs/{run_id}"
         self.log(f"Job run started: {url}")
         last, waited = None, 0
@@ -347,16 +431,34 @@ class Lab:
 
     # -- steps 7-9: results --------------------------------------------------------------------
     def layer_counts(self):
-        tables = [
-            ("bronze", "patients_bronze"), ("bronze", "conditions_bronze"),
-            ("silver", "patients_silver"), ("silver", "conditions_silver"), ("silver", "patients_scd2"),
-            ("gold", "patients_conditions"), ("gold", "active_conditions_summary"),
-        ]
         sql = " UNION ALL ".join(
             f"SELECT '{layer}' AS layer, '{table}' AS table_name, COUNT(*) AS row_count FROM {self.t(layer, table)}"
-            for layer, table in tables
+            for layer, table in CHECKED_TABLES
         )
         return self.spark.sql(sql)
+
+    def _row_count(self, layer, table):
+        """The table's row count, or None if it doesn't exist yet."""
+        try:
+            return self.spark.table(self.t(layer, table)).count()
+        except Exception as err:  # noqa: BLE001
+            if "TABLE_OR_VIEW_NOT_FOUND" in str(err):
+                return None
+            raise
+
+    def change_batch_loaded(self, landing=None):
+        """Whether the change batch (Step 9) is in your landing volume."""
+        landing = landing or self._need_start()["landing"]
+        names = [name for name in os.listdir(f"{self.lab_folder}/data/patients_delta") if name.endswith(".csv.gz")]
+        return any(os.path.exists(f"{landing}/patients/{name}") for name in names)
+
+    def check(self, landing=None):
+        """Check each layer's row counts against the completed pipeline's, and name the first table that is off."""
+        counts = {table: self._row_count(layer, table) for layer, table in CHECKED_TABLES}
+        lines = check_layers(counts, self.change_batch_loaded(landing))
+        for line in lines:
+            self.log(line)
+        return lines
 
     def report_html(self):
         n = self._need_start()

@@ -44,9 +44,17 @@ def patient_date(column):
     """,
 )
 @dp.expect_or_drop("valid_patient_id", "patient_id IS NOT NULL")
+# A warning (expect) counts the rows that fail it and keeps them. A drop (expect_or_drop) counts them and leaves them out.
+# TODO-BEGIN: drop the patients whose gender is not M or F
 @dp.expect_or_drop("valid_gender", "gender IN ('M', 'F')")
+# TODO-STUB
+# @dp.expect("valid_gender", "gender IN ('M', 'F')")
+# TODO-END
 @dp.expect("valid_birthdate", "birthdate IS NOT NULL")
+# TODO-BEGIN: warn about (but keep) a death date before the birth date, as valid_lifespan
 @dp.expect("valid_lifespan", "deathdate IS NULL OR deathdate >= birthdate")
+# TODO-STUB
+# TODO-END
 def patients_silver():
     return spark.readStream.table(f"{BRONZE}.patients_bronze").select(
         F.col("Id").alias("patient_id"),
@@ -101,12 +109,28 @@ def conditions_silver():
 
 # Load the change batch (lab notebook Step 9) after the initial run so its rows get a later
 # ingestion_time than the base rows they replace.
+# The schema is declared so the table has the SCD Type 2 columns (__START_AT, __END_AT) even before a flow fills
+# it: gold reads __END_AT. Both have the type of the sequence_by column.
 dp.create_streaming_table(
     name=f"{SILVER}.patients_scd2",
     comment="SCD Type 2 history of patient records",
     table_properties={"quality": "silver"},
+    schema="""
+        patient_id STRING,
+        birthdate DATE,
+        deathdate DATE,
+        full_name STRING,
+        city STRING,
+        state STRING,
+        gender STRING,
+        __START_AT TIMESTAMP,
+        __END_AT TIMESTAMP
+    """,
 )
 
+# Until the flow fills patients_scd2, it stays empty, and so does gold. The flow orders each patient's records by
+# ingestion_time but doesn't keep that column (the history has __START_AT and __END_AT instead).
+# TODO-BEGIN: keep every version of each patient: an AUTO CDC flow from patients_silver, keyed by patient_id, sequenced by ingestion_time, as SCD Type 2
 dp.create_auto_cdc_flow(
     target=f"{SILVER}.patients_scd2",
     source=f"{SILVER}.patients_silver",
@@ -115,3 +139,14 @@ dp.create_auto_cdc_flow(
     except_column_list=["ingestion_time"],
     stored_as_scd_type=2,
 )
+# TODO-STUB
+# # A stand-in for the flow, because a streaming table needs one to plan. It adds no rows: replace it.
+# @dp.append_flow(target=f"{SILVER}.patients_scd2")
+# def patients_scd2_stand_in():
+#     return (
+#         spark.readStream.table(f"{SILVER}.patients_silver")
+#         .where(F.lit(False))
+#         .withColumnRenamed("ingestion_time", "__START_AT")
+#         .withColumn("__END_AT", F.lit(None).cast("timestamp"))
+#     )
+# TODO-END

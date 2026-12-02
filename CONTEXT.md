@@ -86,6 +86,10 @@ _Avoid_: Placeholder, scaffold
 The completed code for the exercises. Only maintainers and facilitators have it; it never ships in the lab files.
 _Avoid_: Answer key, reference implementation
 
+**Layer check**:
+`lab.check()`: compares each layer's row counts with those of the completed pipeline on the sample data, and names the first table that is off, with a hint. Participants and facilitators use it to tell that a layer is done before a checkpoint.
+_Avoid_: Validation, test
+
 **Checkpoint**:
 A moment in a live delivery where the facilitator shows the solution for one part, so participants who fell behind can catch up and everyone continues together.
 _Avoid_: Sync point, milestone

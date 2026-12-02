@@ -93,3 +93,10 @@ def test_delta_batch_updates_existing_patients_only():
     base = {r["Id"] for r in ec.read_rows("patients")}
     delta = ec.read_rows("patients_delta")
     assert len(delta) == 4 and all(r["Id"] in base for r in delta)
+
+
+def test_the_counts_lab_check_expects_are_the_ones_the_sample_data_gives(counts):
+    # lab_helpers can't read 1.2 million rows in the notebook each time, so it keeps them as a constant.
+    import lab_helpers as lh
+
+    assert lh.EXPECTED_COUNTS == ec.lab_check_counts(counts)

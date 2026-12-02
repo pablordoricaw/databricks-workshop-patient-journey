@@ -446,3 +446,127 @@ JANE_TAGS = {"lab": lh.LAB_MARKER, "user_prefix": "jane_doe_acme_com"}
 ])
 def test_a_lab_object_is_yours_only_with_the_lab_tag_your_prefix_and_you_as_creator(tags, creator, mine):
     assert lh.is_lab_object_of(tags, creator, JANE) is mine
+
+
+# lab.check(): each layer's row counts against the expected counts, stopping at the first table that is off.
+
+BEFORE = lh.EXPECTED_COUNTS["before_change_batch"]
+AFTER = lh.EXPECTED_COUNTS["after_change_batch"]
+
+
+def test_check_reports_every_layer_ok_when_every_count_is_expected():
+    for counts, loaded in ((BEFORE, False), (AFTER, True)):
+        lines = lh.check_layers(dict(counts), change_batch_loaded=loaded)
+        assert [line.split(":")[0] for line in lines] == ["bronze", "silver", "gold"]
+        assert all(line.endswith(": OK") for line in lines), lines
+
+
+def test_check_names_the_first_table_that_is_off_with_its_counts_and_a_hint():
+    lines = lh.check_layers({**BEFORE, "patients_silver": 23_461}, change_batch_loaded=False)
+    assert lines[0] == "bronze: OK"
+    assert lines[1].startswith("silver: patients_silver has 23,461 rows, expected 23,453: is valid_gender dropping")
+    assert lines[2] == "gold: not checked until silver is right"
+
+
+def test_check_gives_a_different_hint_for_too_few_rows():
+    too_many = lh.check_layers({**BEFORE, "patients_silver": 23_461}, change_batch_loaded=False)[1]
+    too_few = lh.check_layers({**BEFORE, "patients_silver": 23_000}, change_batch_loaded=False)[1]
+    assert too_many != too_few and "only warn" in too_few
+
+
+def test_check_stops_at_the_first_layer_even_when_later_ones_are_off_too():
+    # An empty patient history (the AUTO CDC flow still a stub) also empties gold: silver is the one to fix.
+    lines = lh.check_layers({**BEFORE, "patients_scd2": 0, "patients_conditions": 0, "active_conditions_summary": 0},
+                            change_batch_loaded=False)
+    assert lines[1].startswith("silver: patients_scd2 has 0 rows, expected 23,453: is the AUTO CDC flow")
+    assert lines[2] == "gold: not checked until silver is right"
+
+
+def test_check_reminds_you_a_fixed_streaming_table_needs_a_full_refresh_but_not_for_a_materialized_view():
+    silver = lh.check_layers({**BEFORE, "patients_silver": 23_461}, change_batch_loaded=False)[1]
+    gold = lh.check_layers({**BEFORE, "active_conditions_summary": 1_221_626}, change_batch_loaded=False)[2]
+    assert "lab.run_job(full_refresh=True)" in silver
+    assert "full" not in gold and gold.startswith("gold: active_conditions_summary has 1,221,626 rows, expected 26,471")
+
+
+def test_check_after_the_change_batch_warns_that_a_full_refresh_would_lose_the_patient_history():
+    # A full refresh reads the change batch in the same batch as the base files, so both get the same ingestion_time.
+    line = lh.check_layers({**AFTER, "patients_silver": AFTER["patients_silver"] + 8}, change_batch_loaded=True)[1]
+    assert "full_refresh=True" not in line and "facilitator" in line
+
+
+def test_check_says_which_table_does_not_exist_yet():
+    lines = lh.check_layers({**BEFORE, "patients_bronze": None}, change_batch_loaded=False)
+    assert lines[0].startswith("bronze: patients_bronze doesn't exist yet: run the job")
+    assert lines[1:] == ["silver: not checked until bronze is right", "gold: not checked until bronze is right"]
+
+
+class FakeSpark:
+    """spark.table(name).count() over a dict of row counts; a missing table raises like Spark does."""
+
+    def __init__(self, counts):
+        self.counts = counts
+
+    def table(self, name):
+        if name not in self.counts:
+            raise Exception(f"[TABLE_OR_VIEW_NOT_FOUND] The table or view `{name}` cannot be found.")
+        return FakeTable(self.counts[name])
+
+
+class FakeTable:
+    def __init__(self, n):
+        self.n = n
+
+    def count(self):
+        return self.n
+
+
+def checked_lab(tmp_path, counts, change_batch_copied):
+    lab_folder = tmp_path / "lab_folder"
+    (lab_folder / "data" / "patients_delta").mkdir(parents=True)
+    (lab_folder / "data" / "patients_delta" / "patients_delta-00000.csv.gz").write_bytes(b"x")
+    landing = tmp_path / "landing"
+    (landing / "patients").mkdir(parents=True)
+    if change_batch_copied:
+        (landing / "patients" / "patients_delta-00000.csv.gz").write_bytes(b"x")
+    lab = lab_for(FakeUC(), "a@lab.example", lab_folder=str(lab_folder))
+    lab.start()
+    lab.spark = FakeSpark({lab.t(layer, table): counts[table] for layer, table in lh.CHECKED_TABLES if table in counts})
+    logs = []
+    lab.log = logs.append
+    return lab, str(landing), logs
+
+
+@pytest.mark.parametrize("counts, copied", [(BEFORE, False), (AFTER, True)], ids=["before", "after"])
+def test_lab_check_counts_your_tables_and_knows_whether_the_change_batch_is_loaded(tmp_path, counts, copied):
+    lab, landing, logs = checked_lab(tmp_path, counts, change_batch_copied=copied)
+    assert lab.check(landing=landing) == ["bronze: OK", "silver: OK", "gold: OK"] == logs
+
+
+def test_lab_check_after_loading_the_change_batch_but_before_the_job_reran(tmp_path):
+    lab, landing, _ = checked_lab(tmp_path, BEFORE, change_batch_copied=True)
+    assert lab.check(landing=landing)[0].startswith("bronze: patients_bronze has 23,461 rows, expected 23,465")
+
+
+def test_lab_check_reports_a_missing_table_instead_of_failing(tmp_path):
+    lab, landing, _ = checked_lab(tmp_path, {k: v for k, v in BEFORE.items() if k != "patients_bronze"}, change_batch_copied=False)
+    assert "doesn't exist yet" in lab.check(landing=landing)[0]
+
+
+def test_run_job_can_ask_for_a_full_refresh_of_the_pipeline():
+    lab = lab_for(FakeUC(), "a@lab.example")
+    lab.start()
+    lab.log = lambda _line: None
+    bodies = []
+    fake_finished_run(lab, "SUCCESS", [])
+    fake = lab.w.api_client.do
+
+    def do(method, path, body=None, query=None):
+        if path == "/api/2.2/jobs/run-now":
+            bodies.append(body)
+        return fake(method, path, body=body, query=query)
+
+    lab.w.api_client.do = do
+    lab.run_job(poll_seconds=1, sleep=lambda _s: None)
+    lab.run_job(full_refresh=True, poll_seconds=1, sleep=lambda _s: None)
+    assert bodies == [{"job_id": 7}, {"job_id": 7, "pipeline_params": {"full_refresh": True}}]

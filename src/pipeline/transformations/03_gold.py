@@ -51,8 +51,11 @@ def patients_conditions():
     table_properties={"quality": "gold"},
 )
 def active_conditions_summary():
-    active = spark.read.table(f"{SILVER}.conditions_silver").where("is_active")
-    living = current_patients().where(F.col("deathdate").isNull())
+    conditions = spark.read.table(f"{SILVER}.conditions_silver")
+    patients = current_patients()
+    # TODO: keep only the active conditions (is_active, a BOOLEAN) and the living patients (no deathdate)
+    active = conditions
+    living = patients
     return (
         active.join(living, "patient_id")
         .select(
@@ -62,10 +65,12 @@ def active_conditions_summary():
             "patient_id",
             age_on(F.current_date()).alias("age"),
         )
-        .distinct()
-        .groupBy("condition_description", "condition_category", "city")
-        .agg(
-            F.count("*").alias("patient_count"),
-            F.round(F.avg("age"), 1).alias("avg_patient_age"),
+        # TODO: one row per condition and city, with patient_count (each patient once) and avg_patient_age (1 decimal)
+        .select(  # stand-ins with the right names and types, so Step 7 runs: replace them
+            "condition_description",
+            "condition_category",
+            "city",
+            F.lit(1).cast("bigint").alias("patient_count"),
+            F.col("age").cast("double").alias("avg_patient_age"),
         )
     )

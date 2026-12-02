@@ -16,8 +16,9 @@ def raw_csv(folder):
     return (
         spark.readStream.format("cloudFiles")
         .option("cloudFiles.format", "csv")
-        .option("cloudFiles.inferColumnTypes", "false")
         .option("header", "true")
+        # Bronze keeps the files as they are. The change batch writes its dates differently (M/d/yy), and silver parses both.
+        # TODO: keep every column a string: tell Auto Loader not to infer the column types
         .load(f"{LANDING_PATH}/{folder}")
         # TODO: also keep the file metadata, the hidden _metadata column ("*" leaves hidden columns out)
         .select("*", F.current_timestamp().alias("ingestion_time"))

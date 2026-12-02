@@ -102,9 +102,18 @@ displayHTML(Lab.links_html({"This job run": run["url"]}))
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## Step 7 · Look at the results
-# MAGIC Row counts per table, then the most common active **clinical disorders** (the SNOMED category
+# MAGIC ## Step 7 · Check each layer, then look at the results
+# MAGIC `lab.check()` compares each layer's row counts with those of the completed pipeline and names the first table
+# MAGIC that is off, with a hint. Fill in the exercises (the `# TODO` comments in `src/pipeline/transformations`) until
+# MAGIC every layer says OK. After you change a bronze or silver table (a streaming table), run
+# MAGIC `lab.run_job(full_refresh=True)`: a normal run only reads new files. Then run `lab.check()` again.
+# MAGIC
+# MAGIC Below it: row counts per table, then the most common active **clinical disorders** (the SNOMED category
 # MAGIC `disorder`) among living patients. Edit the SQL and run it again to explore.
+
+# COMMAND ----------
+
+lab.check()
 
 # COMMAND ----------
 
@@ -127,8 +136,8 @@ display(spark.sql(f"""
 # MAGIC %md
 # MAGIC ## Step 8 · Read your data quality report
 # MAGIC The job wrote the report twice: as an HTML file in your volume (shown below) and as a notebook in
-# MAGIC `<user prefix>_patient_journey_reports` in your home folder (link below). Expect **8 dropped rows** on `patients_silver`: those
-# MAGIC patients have gender `Male`/`Female` instead of `M`/`F`, and the `valid_gender` rule drops them.
+# MAGIC `<user prefix>_patient_journey_reports` in your home folder (link below). Once your `valid_gender` rule drops rows, expect
+# MAGIC **8 dropped rows** on `patients_silver`: those patients have gender `Male`/`Female` instead of `M`/`F`.
 
 # COMMAND ----------
 
@@ -146,6 +155,7 @@ displayHTML(Lab.links_html({"Your report notebook": lab.report_notebook_link() o
 
 lab.load_change_batch()
 lab.run_job()
+lab.check()
 display(lab.patient_history())
 
 # COMMAND ----------
