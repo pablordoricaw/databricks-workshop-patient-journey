@@ -1,0 +1,52 @@
+# Patient journey tracking pipeline, packaged as a Declarative Automation Bundle.
+# Install with ./init.sh (see README.md); it sets the variables below and remembers them
+# in .databricks/bundle/<target>/variable-overrides.json for later bundle commands.
+bundle:
+  name: clinical_data_pipeline
+
+include:
+  - resources/*.yml
+
+# Only the pipeline and notebook sources go to the workspace. The sample data is uploaded
+# to the landing volume by init.sh, never synced as workspace files.
+sync:
+  exclude:
+    - data/**
+    - docs/**
+    - scripts/**
+    - tests/**
+
+variables:
+  catalog:
+    description: Unity Catalog catalog that holds every schema this bundle creates (init.sh creates it if missing).
+    default: clinical_data
+  schema_prefix:
+    description: Optional prefix for the raw, bronze, silver, gold and logs schemas. Set it when the catalog is shared, e.g. cdp_.
+    default: ""
+  viewer_group:
+    description: Workspace group that gets read-only access to the deployed code, the report notebook, the pipeline and the job. "users" = everyone in the workspace.
+    default: users
+
+# Applied on every deploy, for every target:
+# - the deploying user can manage everything;
+# - the viewer group can VIEW the job and the pipeline (runs, graph, event log) and READ the bundle
+#   folder: the code under files/ and the published report notebook under reports/.
+# Table data is not shared: that needs Unity Catalog grants.
+permissions:
+  - user_name: ${workspace.current_user.userName}
+    level: CAN_MANAGE
+  - group_name: ${var.viewer_group}
+    level: CAN_VIEW
+
+targets:
+  # Default: clean resource and schema names, one copy per deploying user.
+  prod:
+    mode: production
+    default: true
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+
+  # Personal sandbox: development mode prefixes resource names (and UC schema names) with the
+  # deploying user, and runs the pipeline in development mode.
+  dev:
+    mode: development

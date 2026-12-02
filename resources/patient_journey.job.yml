@@ -1,0 +1,29 @@
+resources:
+  jobs:
+    patient_journey_job:
+      name: patient_journey_tracking_job
+      max_concurrent_runs: 1
+      performance_target: PERFORMANCE_OPTIMIZED
+      queue:
+        enabled: true
+      tasks:
+        - task_key: patient_journey_tracking_pipeline
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.patient_journey.id}
+
+        # ALL_DONE so the report also runs, and explains, when the pipeline update fails.
+        - task_key: data_quality_report
+          depends_on:
+            - task_key: patient_journey_tracking_pipeline
+          run_if: ALL_DONE
+          notebook_task:
+            notebook_path: ../src/notebooks/data_quality_report.py
+            source: WORKSPACE
+            base_parameters:
+              catalog: ${var.catalog}
+              event_log_table: ${var.catalog}.${resources.schemas.logs.name}.event_log_patient_journey
+              report_dir: /Volumes/${var.catalog}/${resources.schemas.raw.name}/${resources.volumes.landing.name}/reports
+              # The Markdown copy of the report goes next to the deployed code, outside files/.
+              report_notebook_dir: ${workspace.root_path}/reports
+              job_id: "{{job.id}}"
+              run_id: "{{job.run_id}}"
