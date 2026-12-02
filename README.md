@@ -1,5 +1,9 @@
-# databricks-workshop-patient-journey
+# Databricks Workshop: Patient Journey
 
+![Platform: Databricks](https://img.shields.io/badge/Platform-Databricks-FF3621?logo=databricks&logoColor=white)
+![Lakeflow](https://img.shields.io/badge/Lakeflow-1B3139?logo=data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAMAAADXqc3KAAAAIVBMVEX%2F%2F%2F%2F8w778wbz%2Bwr38wb36v7r7wLv%2FYEb%2FYUj%2FYEf%2FX0ZHYPIGAAAAAXRSTlMAQObYZgAAAAFvck5UAc%2Bid5oAAABuSURBVCjPrZFJDsAgDAPDkgby%2FweXUIKEoad2DlwGY0sQ%2FUqIAxQxDeKbSPkgmNtxoWDj9NhMcsgGGoYRUgxpu1HUjsx9IJQoo9BuSjPB8PJaZ2RFjKK95YA16QNcUDeYFA9sT4qv2LrE%2Bfz3CzeqUAS0Uz86oQAAAABJRU5ErkJggg%3D%3D)
+![Unity Catalog](https://img.shields.io/badge/Unity_Catalog-1B3139?logo=data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAMAAADXqc3KAAAAGFBMVEX%2F%2F%2F%2F%2FX0b6vrn6v7r%2Bwr3%2FX0X%2FXkT%2FYEfA0FutAAAAAXRSTlMAQObYZgAAAAFvck5UAc%2Bid5oAAABvSURBVCjPpZFLDoAwCET5Ve5%2FY22mkhaLMZENKS8wUyD6E8yboiiA6lpXM0VO5AY28ojWR6CjpzaLSojNJo5VMD2fdgXzmd25UchdAE7YO4FDWYFnUI162VVlN3%2FQo7NaCZzYZonz2hMoD1Wf9nucAaUBuSTbLk8AAAAASUVORK5CYII%3D)
+![Genie Code](https://img.shields.io/badge/Genie_Code-1B3139?logo=data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAMAAADXqc3KAAAAElBMVEX%2F%2F%2F%2F%2FXkX%2FX0b%2FYEf6v7r9wbybda%2B9AAAAAXRSTlMAQObYZgAAAF5JREFUKM%2FNkFEOgDAIQ6HA%2Fa8soC4Y2TL%2F7A%2FkdSsEop%2BIJxzSO4C0DjsXcB%2BF2ZCrqvZbFa6pu7FheGsupSxWPyTK15UPw8KogyP%2BTHnyusCbr24b6o%2Fo4i9RuzoAg%2BABjmebNh0AAAAASUVORK5CYII%3D)
 A Lakeflow Spark Declarative Pipeline that tracks the patient journey:
 patient and condition files land in a Unity Catalog volume, flow through
 bronze → silver → gold with data quality expectations and SCD Type 2 patient
@@ -32,14 +36,14 @@ Then, to show SCD Type 2 history, add the change batch (4 patients who moved) an
 ./init.sh --profile <PROFILE> --load-delta
 ```
 
-| Option | Default | Use |
-|---|---|---|
-| `--catalog NAME` | `clinical_data` | Install into another catalog (created if missing) |
-| `--schema-prefix PFX` | none | Prefix the schemas, e.g. `cdp_`, when the catalog is shared |
-| `--target prod\|dev` | `prod` | `dev` = personal copy; schema names get a `dev_<user>_` prefix |
-| `--viewer-group NAME` | `users` (everyone) | Workspace group that gets read-only access (see below) |
-| `--no-run` | | Deploy and upload only |
-| `--dry-run` | | Print the plan without calling Databricks |
+| Option                | Default            | Use                                                            |
+| --------------------- | ------------------ | -------------------------------------------------------------- |
+| `--catalog NAME`      | `clinical_data`    | Install into another catalog (created if missing)              |
+| `--schema-prefix PFX` | none               | Prefix the schemas, e.g. `cdp_`, when the catalog is shared    |
+| `--target prod\|dev`  | `prod`             | `dev` = personal copy; schema names get a `dev_<user>_` prefix |
+| `--viewer-group NAME` | `users` (everyone) | Workspace group that gets read-only access (see below)         |
+| `--no-run`            |                    | Deploy and upload only                                         |
+| `--dry-run`           |                    | Print the plan without calling Databricks                      |
 
 Options are remembered per target, so later runs and plain `databricks bundle ...` commands reuse them.
 
@@ -54,12 +58,12 @@ Into a shared catalog you cannot create catalogs in:
 Every deploy grants the viewer group (default `users`, i.e. every workspace user) **read-only** access,
 declared in `databricks.yml` so redeploys keep it:
 
-| Object | Viewer group | Deploying user |
-|---|---|---|
-| Bundle folder: the code under `files/`, the report notebook under `reports/` | CAN_READ (open, not edit or run) | CAN_MANAGE |
-| Pipeline (graph, updates, event log) | CAN_VIEW | CAN_MANAGE |
-| Job (runs, task output incl. the rendered report) | CAN_VIEW | CAN_MANAGE |
-| Tables and the landing volume | not shared (needs Unity Catalog grants) | owner |
+| Object                                                                       | Viewer group                            | Deploying user |
+| ---------------------------------------------------------------------------- | --------------------------------------- | -------------- |
+| Bundle folder: the code under `files/`, the report notebook under `reports/` | CAN_READ (open, not edit or run)        | CAN_MANAGE     |
+| Pipeline (graph, updates, event log)                                         | CAN_VIEW                                | CAN_MANAGE     |
+| Job (runs, task output incl. the rendered report)                            | CAN_VIEW                                | CAN_MANAGE     |
+| Tables and the landing volume                                                | not shared (needs Unity Catalog grants) | owner          |
 
 `init.sh` prints the levels the workspace actually has after each deploy.
 
@@ -83,6 +87,7 @@ Remove everything the bundle created (the catalog itself is kept):
 ```
 
 Job `patient_journey_tracking_job`:
+
 1. `patient_journey_tracking_pipeline` runs the pipeline update (serverless).
 2. `data_quality_report` (runs even when the update fails) reads the event log and produces the
    report (rows written and dropped per table, results per expectation, recommendations) twice:
