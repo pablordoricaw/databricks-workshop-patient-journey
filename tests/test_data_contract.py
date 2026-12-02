@@ -50,7 +50,7 @@ def test_every_birthdate_parses_with_the_new_rule(counts):
 
 def test_base_patient_files_use_iso_dates_only():
     # patients-00007 was restored from the source repository history (the copy there had been
-    # re-saved with M/d/yy dates and truncated numbers); see docs/ANALYSIS.md
+    # re-saved with M/d/yy dates and truncated numbers).
     for r in ec.read_rows("patients"):
         assert ec.original_cast(r["BIRTHDATE"]) is not None, r["Id"]
         assert not r["DEATHDATE"] or ec.original_cast(r["DEATHDATE"]) is not None, r["Id"]

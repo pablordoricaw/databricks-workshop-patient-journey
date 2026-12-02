@@ -88,7 +88,7 @@ FROM STREAM(${bronze_schema}.conditions_bronze);
 
 
 
--- Load the change batch (./init.sh --load-delta) after the initial run so its rows get a
+-- Load the change batch (lab notebook Step 9) after the initial run so its rows get a
 -- later ingestion_time than the base rows they replace.
 CREATE OR REFRESH STREAMING TABLE ${silver_schema}.patients_scd2
 COMMENT 'SCD Type 2 history of patient records'

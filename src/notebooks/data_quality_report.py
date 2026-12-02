@@ -72,8 +72,8 @@ if report_dir:
 
 # COMMAND ----------
 
-# Publish the report as a Markdown notebook next to the deployed code (outside files/, so bundle
-# deploys never delete it). It inherits the bundle folder's permissions.
+# Publish the report as a Markdown notebook in report_notebook_dir (the lab passes the participant's
+# reports folder, outside the lab folder). It inherits that folder's permissions.
 if report_notebook_dir:
     import base64
 

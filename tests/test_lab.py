@@ -1,19 +1,14 @@
-"""Workshop lab: unique lab names, per-participant names, specs, copy and cleanup (offline)."""
+"""Workshop lab: per-participant names, specs, copy and cleanup (offline)."""
 
 import re
 import sys
-import threading
 
 import pytest
 
 from conftest import ROOT
 
 sys.path.insert(0, str(ROOT / "lab"))
-import admin_setup  # noqa: E402
 import lab_helpers as lh  # noqa: E402
-from cities import CITIES  # noqa: E402
-
-SLUGS = [c[0] for c in CITIES]
 
 
 class ApiError(Exception):
@@ -23,12 +18,11 @@ class ApiError(Exception):
 
 
 class FakeUC:
-    """Just enough of the workspace REST API for the lab, with atomic schema creation."""
+    """Just enough of the workspace REST API for the lab."""
 
     def __init__(self):
         self.schemas = {}  # name -> {"owner", "comment"}
         self.catalogs = set()
-        self.lock = threading.Lock()
         self.calls = []
         self.pipelines = {}  # id -> {"creator", "spec"}
         self.jobs = {}  # id -> {"creator", "settings"}
@@ -63,10 +57,9 @@ class FakeUC:
                 if path == "/api/2.1/unity-catalog/schemas" and method == "GET":
                     return {"schemas": [{"name": k, **v} for k, v in uc.schemas.items()]}
                 if path == "/api/2.1/unity-catalog/schemas" and method == "POST":
-                    with uc.lock:
-                        if body["name"] in uc.schemas:
-                            raise ApiError("SCHEMA_ALREADY_EXISTS", f"Schema '{body['name']}' already exists")
-                        uc.schemas[body["name"]] = {"owner": me, "comment": body.get("comment")}
+                    if body["name"] in uc.schemas:
+                        raise ApiError("SCHEMA_ALREADY_EXISTS", f"Schema '{body['name']}' already exists")
+                    uc.schemas[body["name"]] = {"owner": me, "comment": body.get("comment")}
                     return {}
                 if path.startswith("/api/2.1/unity-catalog/catalogs/") and method == "GET":
                     name = path.rsplit("/", 1)[1]
@@ -146,17 +139,6 @@ LAB_FOLDER = "/Workspace/Users/{me}/databricks-workshop-patient-journey"
 
 def lab_for(uc, me, lab_folder=None):
     return lh.Lab(uc.client(me), "workshop", lab_folder or LAB_FOLDER.format(me=me), log=lambda *_: None)
-
-
-def test_city_list_is_100_unique_identifiers():
-    assert len(CITIES) == 100 == len(set(SLUGS)) == len({c[1] for c in CITIES})
-    assert all(re.fullmatch(r"[a-z]+", s) for s in SLUGS)
-
-
-
-
-
-
 
 
 def test_every_lab_object_name_starts_with_the_user_prefix():
@@ -340,15 +322,6 @@ def test_participant_notebook_calls_only_existing_helpers_and_is_rendered_fully(
         assert hasattr(lh.Lab, method), method
     for helper in ("default_catalog", "lab_folder_from"):
         assert f"{helper}(" in src, helper
-    assert "__LAB_HOME__" not in src and "__CATALOG__" not in src
-
-
-def test_admin_setup_ships_every_code_file_and_all_cities():
-    files = admin_setup.code_files()
-    assert all(path.is_file() for _, path, _ in files)
-    assert [rel for rel, _, _ in files][-2:] == ["code/data_quality_report", "code/dq_report.py"]
-    sql = admin_setup.cities_sql("patient_journey_workshop")
-    assert sql.count("('") == 100 and "lab_shared.indian_cities" in sql
 
 
 @pytest.mark.parametrize("email, prefix", [
