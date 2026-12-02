@@ -113,7 +113,8 @@ display(lab.layer_counts())
 # COMMAND ----------
 
 display(spark.sql(f"""
-    SELECT condition_description, SUM(patient_count) AS patients, ROUND(AVG(avg_patient_age), 1) AS avg_age
+    SELECT condition_description, SUM(patient_count) AS patients,
+           ROUND(SUM(avg_patient_age * patient_count) / SUM(patient_count), 1) AS avg_age  -- each city weighted by its patient count
     FROM {lab.t('gold', 'active_conditions_summary')}
     WHERE condition_category = 'disorder'
     GROUP BY condition_description
