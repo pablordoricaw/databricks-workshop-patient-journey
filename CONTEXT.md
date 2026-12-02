@@ -64,3 +64,21 @@ The participant's volume that the pipeline reads source files from.
 
 **Change batch**:
 A small set of updated patient records loaded after the first run to show the patient history (SCD Type 2).
+
+## Exercises
+
+**Exercise**:
+A marked gap in the lab files that the participant fills in with their own code, in the pipeline code or in the pipeline and job definitions.
+_Avoid_: Task, assignment, challenge
+
+**Skeleton**:
+The lab files as participants receive them, with every exercise left as a hint to fill in.
+_Avoid_: Starter code, template
+
+**Solution**:
+The completed code for the exercises. Only maintainers and facilitators have it; it never ships in the lab files.
+_Avoid_: Answer key, reference implementation
+
+**Checkpoint**:
+A moment in a live delivery where the facilitator shows the solution for one part, so participants who fell behind can catch up and everyone continues together.
+_Avoid_: Sync point, milestone
