@@ -136,7 +136,7 @@ In the cell under **Step 10**, change `I_AM_SURE = False` to `I_AM_SURE = True`,
 | *PERMISSION_DENIED* when creating your schemas | Check the **catalog** box at the top of the notebook. If it is the one your facilitator gave you, ask them: your account may not be able to create schemas in it. |
 | *No job yet: run the 'Create your pipeline and job' cell first* | Run the cell under Step 5, then continue. |
 | Step 6 shows **QUEUED** or **PENDING** for a few minutes | Many people are running at once. Wait; it starts automatically. |
-| *Finished: FAILED* | Open the job run link, click the red task, and read the error. Then run the Step 6 cell again. If it fails twice, ask your facilitator. |
+| *The job run did not succeed* (after *Finished: FAILED*, *CANCELED* or *SUCCESS_WITH_FAILURES*) | The message names the tasks that failed and ends with the job run link. Open it, click the red task, and read the error. Then run the same cell (Step 6 or Step 9) again. If it fails twice, ask your facilitator. |
 | *No report yet: run the job first* | Finish Step 6 (Finished: SUCCESS), then run Step 8 again. |
 | Some tables show 0 written records in the report | Normal on a rerun: the pipeline only processes new files. |
 | Cleanup says *Nothing deleted* | Set `I_AM_SURE = True` in that cell and run it again. |

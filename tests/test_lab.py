@@ -252,6 +252,64 @@ def test_run_job_waits_and_reports_the_result():
     assert logs[-1] == "Finished: SUCCESS" and any("QUEUED" in line for line in logs)
 
 
+def fake_finished_run(lab, result_state, tasks, life_cycle_state="TERMINATED"):
+    """Fake the API so the job's next run ends at once: tasks are (task_key, result_state or None)."""
+
+    def do(method, path, body=None, query=None):
+        if path == "/api/2.2/jobs/list":
+            return {"jobs": [{"job_id": 7, "creator_user_name": "a@lab.example"}]}
+        if path == "/api/2.2/jobs/run-now":
+            return {"run_id": 42}
+        if path == "/api/2.2/jobs/runs/get":
+            return {
+                "state": {"life_cycle_state": life_cycle_state, "result_state": result_state},
+                "tasks": [
+                    {"task_key": k, "state": {"life_cycle_state": life_cycle_state, **({"result_state": r} if r else {})}}
+                    for k, r in tasks
+                ],
+            }
+        return {}
+
+    lab.w.api_client.do = do
+
+
+def test_run_job_stops_with_the_run_link_when_the_pipeline_fails_but_the_report_runs():
+    # The report task runs even after a pipeline failure (run_if ALL_DONE), so Jobs calls the run
+    # SUCCESS_WITH_FAILURES: only the leaf task's result decides the run's result.
+    lab = lab_for(FakeUC(), "a@lab.example")
+    lab.start()
+    lab.log = lambda _line: None
+    fake_finished_run(lab, "SUCCESS_WITH_FAILURES", [("patient_journey_tracking_pipeline", "FAILED"), ("data_quality_report", "SUCCESS")])
+    with pytest.raises(lh.LabError) as err:
+        lab.run_job(poll_seconds=1, sleep=lambda _s: None)
+    message = str(err.value)
+    assert "https://ws.example/jobs/7/runs/42" in message
+    assert "patient_journey_tracking_pipeline" in message and "data_quality_report" not in message
+
+
+@pytest.mark.parametrize("result, report", [("FAILED", "FAILED"), ("CANCELED", "UPSTREAM_CANCELED"), ("TIMEDOUT", "UPSTREAM_CANCELED")])
+def test_run_job_stops_with_the_run_link_when_the_run_fails_or_is_cancelled(result, report):
+    lab = lab_for(FakeUC(), "a@lab.example")
+    lab.start()
+    lab.log = lambda _line: None
+    fake_finished_run(lab, result, [("patient_journey_tracking_pipeline", result), ("data_quality_report", report)])
+    with pytest.raises(lh.LabError, match=result) as err:
+        lab.run_job(poll_seconds=1, sleep=lambda _s: None)
+    assert "https://ws.example/jobs/7/runs/42" in str(err.value)
+
+
+def test_run_job_names_tasks_that_never_started_by_their_state_when_the_run_errors():
+    lab = lab_for(FakeUC(), "a@lab.example")
+    lab.start()
+    lab.log = lambda _line: None
+    fake_finished_run(lab, None, [("patient_journey_tracking_pipeline", None)], life_cycle_state="INTERNAL_ERROR")
+    with pytest.raises(lh.LabError) as err:
+        lab.run_job(poll_seconds=1, sleep=lambda _s: None)
+    message = str(err.value)
+    assert "patient_journey_tracking_pipeline INTERNAL_ERROR" in message and "None" not in message
+    assert "https://ws.example/jobs/7/runs/42" in message
+
+
 def set_up_lab(uc, me):
     lab = lab_for(uc, me)
     lab.start()

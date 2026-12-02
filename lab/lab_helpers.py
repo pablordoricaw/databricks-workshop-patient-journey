@@ -19,6 +19,12 @@ LAYERS = ("raw", "bronze", "silver", "gold", "logs")
 TERMINAL_RUN_STATES = ("TERMINATED", "SKIPPED", "INTERNAL_ERROR")
 
 
+def _task_result(task: dict) -> str:
+    """A job run task's result, or its life cycle state if it has no result (it never ran or is running)."""
+    state = task.get("state", {})
+    return state.get("result_state") or state.get("life_cycle_state", "?")
+
+
 class LabError(Exception):
     pass
 
@@ -312,10 +318,7 @@ class Lab:
         while True:
             run = self.api("GET", "/api/2.2/jobs/runs/get", query={"run_id": run_id})
             state = run.get("state", {})
-            tasks = ", ".join(
-                f"{t['task_key']}: {t.get('state', {}).get('result_state') or t.get('state', {}).get('life_cycle_state', '?')}"
-                for t in run.get("tasks", [])
-            )
+            tasks = ", ".join(f"{t['task_key']}: {_task_result(t)}" for t in run.get("tasks", []))
             now = (state.get("life_cycle_state"), tasks)
             if now != last:
                 self.log(f"[{waited // 60:02d}:{waited % 60:02d}] {state.get('life_cycle_state')}  {tasks}")
@@ -323,6 +326,17 @@ class Lab:
             if state.get("life_cycle_state") in TERMINAL_RUN_STATES:
                 result = state.get("result_state") or state.get("life_cycle_state")
                 self.log(f"Finished: {result}")
+                if result != "SUCCESS":
+                    # Only a SUCCESS run means every task succeeded. The report task runs even after a
+                    # pipeline failure (run_if ALL_DONE), and then Jobs calls the run SUCCESS_WITH_FAILURES.
+                    failed_tasks = [
+                        f"{t['task_key']} {_task_result(t)}" for t in run.get("tasks", []) if _task_result(t) != "SUCCESS"
+                    ]
+                    raise LabError(
+                        f"The job run did not succeed ({result}"
+                        + (f": {', '.join(failed_tasks)}" if failed_tasks else "")
+                        + f"). Open the run to see why: {url}"
+                    )
                 return {"run_id": run_id, "result": result, "url": url}
             if waited >= timeout_seconds:
                 raise LabError(f"Still running after {timeout_seconds // 60} min; follow it at {url}")
