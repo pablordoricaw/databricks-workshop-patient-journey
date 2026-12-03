@@ -43,6 +43,16 @@ help:
 	@echo "  make skeleton        regenerate the lab files from solutions/ (each exercise becomes its hint and stub), and the facilitator guide's solutions"
 	@echo "  make vocareum-zip    build the content ZIP of the newest stable release on origin (RELEASE=<tag> for another)"
 	@echo "  make vocareum-deploy upload the Vocareum courseware and part settings (needs VOCAREUM_PAT; DRY_RUN=1 sends nothing)"
+	@echo ""
+	@echo "Release sequence (see CONTRIBUTING.md):"
+	@echo "  0. Bump .version in a commit on $(INTEGRATION_BRANCH); the $(RELEASE_BRANCH) worktree must have no uncommitted changes"
+	@echo "  1. make promote                    then review the staged diff (git diff --cached) in the $(RELEASE_BRANCH) worktree"
+	@echo "  2. make release-commit"
+	@echo "  3. make publish                    (or make publish PUBLISH_AS=<github-login> without a terminal)"
+	@echo "  4. make vocareum-zip               optional: inspect the content ZIP in build/vocareum/"
+	@echo "  5. make vocareum-deploy DRY_RUN=1  check what the deploy would send"
+	@echo "  6. make vocareum-deploy            upload to Vocareum (needs VOCAREUM_PAT)"
+	@echo "  Steps 4-6 package the newest stable release on origin; add RELEASE=<tag> for another, such as a release candidate."
 
 test:
 	./scripts/test.sh
