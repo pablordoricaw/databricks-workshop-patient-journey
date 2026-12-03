@@ -6,6 +6,7 @@ declares the same tables."""
 
 import pytest
 
+import lab_helpers as lh
 import pipeline_code as pc
 
 
@@ -63,3 +64,9 @@ def test_gold_declares_the_two_materialized_views():
 def test_pipeline_files_only_declare_datasets(path):
     # The pipeline runs each file again while planning an update, so anything else would run again too.
     assert pc.top_level_actions(pc.parse(path)) == []
+
+
+def test_lab_check_expects_the_expectations_the_solutions_declare():
+    declared = {table: set(d["expectations"]) for path in pc.pipeline_files(pc.SOLUTIONS_DIR)
+                for table, d in pc.datasets(pc.parse(path)).items() if d["expectations"]}
+    assert {t: set(names) for t, names in lh.EXPECTED_EXPECTATIONS.items()} == declared

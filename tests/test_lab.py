@@ -634,10 +634,6 @@ def declared_expectations(folder):
             for table, dataset in pc.datasets(pc.parse(path)).items() if dataset["expectations"]}
 
 
-def test_check_expects_the_expectations_the_solutions_declare():
-    assert {t: set(names) for t, names in lh.EXPECTED_EXPECTATIONS.items()} == declared_expectations(pc.SOLUTIONS_DIR)
-
-
 def test_check_sees_the_skeletons_missing_warning():
     lines = check(expectations=declared_expectations(pc.PIPELINE_DIR))
     assert lines[1].startswith("silver: patients_silver doesn't have the expectation valid_lifespan")
