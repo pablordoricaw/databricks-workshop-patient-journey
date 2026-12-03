@@ -8,7 +8,7 @@ from pathlib import Path
 
 from conftest import ROOT
 
-PIPELINE_DIR = ROOT / "src" / "pipeline" / "transformations"
+PIPELINE_DIR = ROOT / "lab" / "pipeline" / "transformations"
 SOLUTIONS_DIR = ROOT / "solutions" / PIPELINE_DIR.relative_to(ROOT)
 
 

@@ -4,7 +4,7 @@
 # Everything a participant creates (the lab objects) starts with their user prefix: their full email
 # made safe for object names (jane.doe@acme.com -> jane_doe_acme_com), so participants never collide,
 # even in a shared lab catalog. The pipeline and job use the files in the participant's lab folder
-# where they are: nothing is copied except the sample data, into the participant's landing volume.
+# where they are: only the data moves, landed from the lab folder in the participant's landing volume.
 #
 # All calls run as the signed-in participant, through the REST API (stable across SDK versions).
 
@@ -17,7 +17,7 @@ import time
 LAB_MARKER = "patient-journey-lab"
 LAYERS = ("raw", "bronze", "silver", "gold", "logs")
 TERMINAL_RUN_STATES = ("TERMINATED", "SKIPPED", "INTERNAL_ERROR")
-PIPELINE_CODE = "src/pipeline/transformations"  # in the lab folder
+PIPELINE_CODE = "lab/pipeline/transformations"  # in the lab folder
 
 
 def _task_result(task: dict) -> str:
@@ -40,7 +40,7 @@ CHECKED_TABLES = (
 )
 STREAMING_LAYERS = ("bronze", "silver")
 
-# What the completed pipeline gives on the sample data. tests/test_data_contract.py checks these against
+# What the completed pipeline gives on the data. tests/test_data_contract.py checks these against
 # scripts/expected_counts.py, which computes them from the files in data/.
 EXPECTED_COUNTS = {
     "before_change_batch": {
@@ -55,7 +55,7 @@ EXPECTED_COUNTS = {
     },
 }
 
-_FILES_HINT = ("does raw_csv read every file in its folder of the landing volume, and has the job run since the files were copied "
+_FILES_HINT = ("does raw_csv read every file in its folder of the landing volume, and has the job run since the files landed "
                "(Step 4, and Step 13 for the change batch)?")
 _SCD2_HINT = "is the AUTO CDC flow from patients_silver declared, keyed by patient_id, sequenced by file_time and stored as SCD Type 2?"
 _SUMMARY_HINT = ("does it keep only the active conditions of living patients, and count each patient once per condition and "
@@ -223,7 +223,7 @@ def pipeline_problems(pipeline: dict, n: dict) -> list:
     if pipeline.get("continuous"):
         problems.append(f"continuous is {pipeline['continuous']}: set it to False, so each run of your job starts an update "
                         "that stops when it's done")
-    want("root_path", f"{n['lab_folder']}/src/pipeline", "keep it as given: the src/pipeline folder of your lab folder")
+    want("root_path", f"{n['lab_folder']}/lab/pipeline", "keep it as given: the lab/pipeline folder of your lab folder")
     libraries = pipeline.get("libraries")
     if not libraries:
         problems.append("libraries is empty: point the pipeline at your transformations folder, with a glob that includes "
@@ -246,7 +246,8 @@ def pipeline_problems(pipeline: dict, n: dict) -> list:
     return problems
 
 
-REPORT_NOTEBOOK = "src/notebooks/data_quality_report"  # in the lab folder
+REPORT_NOTEBOOK = "lab/data_quality_report/data_quality_report"  # in the lab folder
+REPORT_MARKDOWN = "DATA_QUALITY_REPORT.md"  # the job writes it to out/reports in the lab folder
 
 
 def report_parameters(n: dict) -> dict:
@@ -255,8 +256,7 @@ def report_parameters(n: dict) -> dict:
         "catalog": n["catalog"],
         "event_log_table": n["event_log_table"],
         "report_dir": f"{n['landing']}/reports",
-        "report_notebook_dir": n["reports_folder"],
-        "report_name": n["report_notebook"],
+        "report_markdown_path": n["report_markdown"],
         "job_id": "{{job.id}}",
         "run_id": "{{job.run_id}}",
     }
@@ -344,12 +344,12 @@ def names_for(prefix: str, me: str, catalog: str, lab_folder: str) -> dict:
         "prefix": prefix,
         "catalog": catalog,
         "lab_folder": lab_folder,
-        "reports_folder": f"/Workspace/Users/{me}/{base}_reports",
-        "report_notebook": f"{prefix}_data_quality_report",
+        "reports_folder": f"{lab_folder}/out/reports",
         "pipeline": f"{base}_pipeline",
         "job": f"{base}_job",
         "event_log_name": "event_log_patient_journey",
     }
+    n["report_markdown"] = f"{n['reports_folder']}/{REPORT_MARKDOWN}"
     for layer in LAYERS:
         n[layer] = f"{base}_{layer}"
     n["landing"] = f"/Volumes/{catalog}/{n['raw']}/landing"
@@ -400,7 +400,7 @@ class Lab:
                 ("Lab folder", n["lab_folder"]),
                 ("Pipeline", n["pipeline"]),
                 ("Job", n["job"]),
-                ("Report notebook", f"{n['reports_folder']}/{n['report_notebook']}"),
+                ("Data quality report", n["report_markdown"]),
             ]
         )
         return (
@@ -439,14 +439,14 @@ class Lab:
         self.log("Created: " + (", ".join(created) if created else "nothing new (already there)"))
         return [(layer, f"{self.catalog}.{n[layer]}", f"{self.host}/explore/data/{self.catalog}/{n[layer]}") for layer in LAYERS]
 
-    # -- step 4: sample data -------------------------------------------------------------------
-    def copy_sample_data(self, include_delta=False, landing=None):
-        """Copy the sample data from the lab folder into your landing volume; the change batch only on request."""
+    # -- step 4: land the data ------------------------------------------------------------------
+    def land_data(self, include_delta=False, landing=None):
+        """Land the data from the lab folder in your landing volume; the change batch only on request."""
         n = self._need_start()
         source = f"{self.lab_folder}/data"
         landing = landing or n["landing"]
         pairs = [("patients_delta", "patients")] if include_delta else [("patients", "patients"), ("conditions", "conditions")]
-        copied = skipped = 0
+        landed = skipped = 0
         for src_sub, dst_sub in pairs:
             src, dst = f"{source}/{src_sub}", f"{landing}/{dst_sub}"
             os.makedirs(dst, exist_ok=True)
@@ -460,9 +460,9 @@ class Lab:
                 # copyfile, not copy2: the copy must get the time it landed. The patient history is ordered by each
                 # file's modification time, so the change batch has to be later than the base files.
                 shutil.copyfile(f"{src}/{name}", target)
-                copied += 1
-        self.log(f"{copied} file(s) copied, {skipped} already there -> {landing}")
-        return {"copied": copied, "skipped": skipped}
+                landed += 1
+        self.log(f"{landed} file(s) landed, {skipped} already there -> {landing}")
+        return {"landed": landed, "skipped": skipped}
 
     def _object_id(self, path):
         return self.api("GET", "/api/2.0/workspace/get-status", query={"path": path}).get("object_id")
@@ -644,13 +644,20 @@ class Lab:
         with open(path, encoding="utf-8") as fh:
             return fh.read()
 
-    def report_notebook_link(self):
+    def report_markdown_link(self):
+        """A link to the Markdown copy of your report, or None before the job has written it. The link names the
+        path, not the object id, so it still works after the job writes the file again."""
         n = self._need_start()
-        oid = self._object_id(f"{n['reports_folder']}/{n['report_notebook']}")
-        return f"{self.host}/editor/notebooks/{oid}" if oid else None
+        try:
+            written = self._object_id(n["report_markdown"])
+        except Exception as err:  # noqa: BLE001
+            if not is_not_found(err):
+                raise
+            written = None
+        return f"{self.host}/#workspace{n['report_markdown']}" if written else None
 
     def load_change_batch(self, landing=None):
-        return self.copy_sample_data(include_delta=True, landing=landing)
+        return self.land_data(include_delta=True, landing=landing)
 
     def patient_history(self):
         scd2 = self.t("silver", "patients_scd2")
@@ -719,7 +726,7 @@ class Lab:
 
     def cleanup(self, confirm=False):
         """Delete exactly your lab objects: your jobs and pipelines, your schemas (with their tables and landing
-        volume, if you own them) and your reports folder. Never your lab folder. Safe to run again."""
+        volume, if you own them) and the reports in out/reports. The rest of your lab folder stays. Safe to run again."""
         n = self._need_start()
         if not confirm:
             self.log("Nothing deleted. Set I_AM_SURE = True in this cell and run it again to delete your lab.")

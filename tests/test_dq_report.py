@@ -19,7 +19,7 @@ def flow(name, status="COMPLETED", out=100, dropped=0, secs=12):
 
 
 def test_failure_rate_counts_dropped_rows_against_all_rows_seen():
-    # 8 dropped of 23,461 seen (23,453 written), the valid_gender drop in the sample data
+    # 8 dropped of 23,461 seen (23,453 written), the valid_gender drop in the data
     assert r.failure_rate_pct(23_453, 8) == 0.03
     assert r.failure_rate_pct(95, 5) == 5.0
     assert r.failure_rate_pct(0, 0) == 0.0
@@ -130,17 +130,14 @@ def test_markdown_report_without_an_update():
     assert "Update state" not in cells[0] and "Job run" not in cells[0]
 
 
-def test_report_notebook_is_a_databricks_source_notebook_with_md_cells_and_a_load_cell():
+def test_markdown_file_holds_the_report_sections_then_where_the_html_is():
     update, flows, exps = _sample()
-    src = r.build_report_notebook(r.build_report_markdown(update, flows, exps, "c", T0), "/Volumes/c/raw/landing/reports/latest.html")
-    assert src.startswith("# Databricks notebook source\n")
-    cells = src.split("\n\n# COMMAND ----------\n\n")
-    assert len(cells) == 6  # 4 report cells, the note, the load cell
-    for cell in cells[1:5]:
-        assert all(line.startswith("# MAGIC") for line in cell.strip().splitlines())
-    assert cells[0].splitlines()[1] == "# MAGIC %md"
-    assert "displayHTML(open('/Volumes/c/raw/landing/reports/latest.html'" in cells[-1]
-    compile(cells[-1].replace("displayHTML", "print"), "load-cell", "exec")  # valid Python
+    sections = r.build_report_markdown(update, flows, exps, "c", T0)
+    md = r.build_report_file(sections, "/Volumes/c/raw/landing/reports/latest.html")
+    assert md.startswith("# Data Quality Report\n") and md.endswith("\n")
+    assert "Databricks notebook source" not in md and "# MAGIC" not in md and "COMMAND ----------" not in md
+    assert [md.index(x) for x in sections] == sorted(md.index(x) for x in sections)
+    assert md.rstrip().splitlines()[-1].endswith("`/Volumes/c/raw/landing/reports/latest.html`._")
 
 
 def test_note_explains_zero_rows_on_an_update_without_new_files():

@@ -78,13 +78,13 @@ displayHTML(Lab.links_html({f"{layer}: {name}": url for layer, name, url in stor
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## Step 4 · Copy the sample data into your volume
-# MAGIC Copies 8 patient files and 8 condition files (gzip CSV) from the `data` folder of your lab folder into
+# MAGIC ## Step 4 · Land the data in your volume
+# MAGIC Lands 8 patient files and 8 condition files (gzip CSV) from the `data` folder of your lab folder in
 # MAGIC your landing volume. Takes about a minute.
 
 # COMMAND ----------
 
-lab.copy_sample_data()
+lab.land_data()
 display(dbutils.fs.ls(f"{lab.n['landing']}/patients"))
 
 # COMMAND ----------
@@ -92,7 +92,7 @@ display(dbutils.fs.ls(f"{lab.n['landing']}/patients"))
 # MAGIC %md
 # MAGIC ## Step 5 · Define your pipeline
 # MAGIC Your **pipeline** is a Lakeflow Spark Declarative Pipeline on serverless compute. Its definition says which
-# MAGIC code it runs (the Python files in `src/pipeline/transformations` of your lab folder), and the values that code
+# MAGIC code it runs (the Python files in `lab/pipeline/transformations` of your lab folder), and the values that code
 # MAGIC reads with `spark.conf.get`: where your files land and the names of your schemas.
 # MAGIC
 # MAGIC Fill in the two exercises, then run the cell. It checks your definition before it creates (or updates) your
@@ -108,8 +108,8 @@ pipeline = {
     "channel": "CURRENT",
     "continuous": False,  # triggered: each update reads the new files, then stops
     "development": False,
-    "root_path": f"{lab.lab_folder}/src/pipeline",  # the folder the pipeline editor shows
-    # TODO: the code the pipeline runs: a glob that includes every file in src/pipeline/transformations of your lab folder (lab.lab_folder)
+    "root_path": f"{lab.lab_folder}/lab/pipeline",  # the folder the pipeline editor shows
+    # TODO: the code the pipeline runs: a glob that includes every file in lab/pipeline/transformations of your lab folder (lab.lab_folder)
     "libraries": [],
     # TODO: the values the code reads with spark.conf.get: landing_path (your landing volume), bronze_schema, silver_schema and gold_schema
     "configuration": {},
@@ -143,7 +143,7 @@ job = {
             "task_key": "data_quality_report",
             # TODO: run after task 1, even if the pipeline failed (depends_on and run_if)
             "notebook_task": {
-                "notebook_path": f"{lab.lab_folder}/src/notebooks/data_quality_report",
+                "notebook_path": f"{lab.lab_folder}/lab/data_quality_report/data_quality_report",
                 "source": "WORKSPACE",
                 "base_parameters": lab.report_parameters(),  # your event log, and where to write the report
             },
@@ -224,14 +224,15 @@ display(spark.sql(f"""
 
 # MAGIC %md
 # MAGIC ## Step 12 · Read your data quality report
-# MAGIC The job wrote the report twice: as an HTML file in your volume (shown below) and as a notebook in
-# MAGIC `<user prefix>_patient_journey_reports` in your home folder (link below). Once your `valid_gender` rule drops rows, expect
+# MAGIC The job wrote the report twice: as an HTML file in your volume (shown below) and as a Markdown file,
+# MAGIC `out/reports/DATA_QUALITY_REPORT.md` in your lab folder (link below). Once your `valid_gender` rule drops rows, expect
 # MAGIC **8 dropped rows** on `patients_silver`: those patients have gender `Male`/`Female` instead of `M`/`F`.
 
 # COMMAND ----------
 
 displayHTML(lab.report_html())
-displayHTML(Lab.links_html({"Your report notebook": lab.report_notebook_link() or "(not published yet)"}))
+report_link = lab.report_markdown_link()
+displayHTML(Lab.links_html({"Your data quality report (Markdown)": report_link}) if report_link else "<p>No Markdown report yet: run the job first (Step 10).</p>")
 
 # COMMAND ----------
 
@@ -251,8 +252,9 @@ display(lab.patient_history())
 
 # MAGIC %md
 # MAGIC ## Step 14 · (Optional) Clean up
-# MAGIC Only when your facilitator asks. Deletes **your** job, pipeline, tables, schemas and report folder, and
-# MAGIC nobody else's. Your lab folder stays. Change `I_AM_SURE` to `True`, then run the cell. Running it again is safe.
+# MAGIC Only when your facilitator asks. Deletes **your** job, pipeline, tables, schemas and the reports in `out/reports`,
+# MAGIC and nobody else's. The rest of your lab folder stays. Change `I_AM_SURE` to `True`, then run the cell. Running it
+# MAGIC again is safe.
 
 # COMMAND ----------
 

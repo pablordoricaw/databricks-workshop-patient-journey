@@ -5,37 +5,80 @@
 ![Unity Catalog](https://img.shields.io/badge/Unity_Catalog-1B3139?logo=data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAMAAADXqc3KAAAAGFBMVEX%2F%2F%2F%2F%2FX0b6vrn6v7r%2Bwr3%2FX0X%2FXkT%2FYEfA0FutAAAAAXRSTlMAQObYZgAAAAFvck5UAc%2Bid5oAAABvSURBVCjPpZFLDoAwCET5Ve5%2FY22mkhaLMZENKS8wUyD6E8yboiiA6lpXM0VO5AY28ojWR6CjpzaLSojNJo5VMD2fdgXzmd25UchdAE7YO4FDWYFnUI162VVlN3%2FQo7NaCZzYZonz2hMoD1Wf9nucAaUBuSTbLk8AAAAASUVORK5CYII%3D)
 ![Genie Code](https://img.shields.io/badge/Genie_Code-1B3139?logo=data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAMAAADXqc3KAAAAElBMVEX%2F%2F%2F%2F%2FXkX%2FX0b%2FYEf6v7r9wbybda%2B9AAAAAXRSTlMAQObYZgAAAF5JREFUKM%2FNkFEOgDAIQ6HA%2Fa8soC4Y2TL%2F7A%2FkdSsEop%2BIJxzSO4C0DjsXcB%2BF2ZCrqvZbFa6pu7FheGsupSxWPyTK15UPw8KogyP%2BTHnyusCbr24b6o%2Fo4i9RuzoAg%2BABjmebNh0AAAAASUVORK5CYII%3D)
 
-A hands-on workshop: each participant builds a Lakeflow Spark Declarative Pipeline that tracks the
-patient journey. Patient and condition files land in a Unity Catalog volume, flow through
-bronze → silver → gold with data quality expectations and SCD Type 2 patient history, and a job
-publishes a data quality report after every run. Everything runs from a notebook in the workspace,
-on serverless compute: no CLI, no admin rights.
+A hands-on workshop where you build a **Lakeflow Spark Declarative Pipeline** that tracks the patient journey, **entirely in the Databricks Workspace UI with no local setup**. Patient and condition files land in a Unity Catalog volume and flow through bronze, silver and gold, with data quality expectations and SCD Type 2 patient history. A job then publishes a data quality report after every run.
 
-The sample data is [Synthea](https://synthetichealth.github.io/synthea/)
-synthetic EHR data (Massachusetts): 23,461 patients and 1.22 M conditions. No
-real patient information is involved.
+The data is [Synthea](https://synthetichealth.github.io/synthea/) synthetic EHR data (Massachusetts): 23,461 patients and 1.22 M conditions. No real patient information is involved.
 
-## Run the lab
+## Workshop Dataflow
 
-The lab runs from your **lab folder**, a copy of this repository in your workspace home folder.
+```mermaid
+flowchart LR
+    files["Patient and condition<br/>CSV files"] --> landing[("Landing volume<br/>(Unity Catalog)")]
+    landing --> bronze["Bronze<br/>raw strings + _metadata"]
+    bronze --> silver["Silver<br/>typed, validated,<br/>SCD Type 2 history"]
+    silver --> gold["Gold<br/>patients × conditions,<br/>active conditions by city"]
+    gold -.-> events[("Pipeline<br/>event log")]
+    events --> report["Data quality report<br/>HTML + notebook"]
+```
 
-- **On Vocareum:** the lab folder `databricks-workshop-patient-journey` is already in your home folder,
-  and you have your own catalog.
-- **In your own workspace:** fork this repository, then in the workspace open **Workspace → Home →
-  Create → Git folder** and paste your fork's URL. You need serverless compute, permission to create
-  pipelines and jobs, and a catalog where you can create schemas (`USE CATALOG` and `CREATE SCHEMA`).
+You start with the data files in your **landing volume**. The pipeline reads them with Auto Loader into **bronze** (exactly as they arrive), types and checks them in **silver** with data quality expectations and an AUTO CDC flow that keeps every version of each patient, and builds the analytics in **gold**. Every update writes to the pipeline's **event log**, and the job's second task turns that log into a **data quality report**.
 
-Then open `lab/patient_journey_lab` in your lab folder, connect to **Serverless**, and run the cells
-top to bottom. The lab has three parts: in the notebook you set up and write your pipeline and job
-definitions; in the pipeline editor you write the pipeline code, bronze, silver, then gold; back in the
-notebook you run the job, check each layer, read the report and load a change batch. The
-step-by-step guide is [docs/LAB_GUIDE.md](docs/LAB_GUIDE.md).
+## Table of Contents
 
-## What you create
+- [What you'll build in the workshop](#what-youll-build-in-the-workshop)
+  - [The workshop path](#the-workshop-path)
+  - [What you create](#what-you-create)
+  - [Repository layout](#repository-layout)
+- [Getting started](#getting-started)
+  - [Prerequisites](#prerequisites)
+  - [Get the workshop into your workspace](#get-the-workshop-into-your-workspace)
+  - [You've got the code, now what?](#youve-got-the-code-now-what)
+- [How you know you passed: lab.check()](#how-you-know-you-passed-labcheck)
+- [Genie Code Usage Policy](#genie-code-usage-policy)
+- [Workshop releases](#workshop-releases)
+- [Furthering your Databricks skills](#furthering-your-databricks-skills)
 
-Every object starts with your **user prefix**: your email address made safe for object names
-(`jane.doe@acme.com` → `jane_doe_acme_com`), so participants never collide, even in a shared catalog.
-You own everything you create, and nobody else can see it unless you share it.
+## What you'll build in the workshop
+
+Every participant builds the same pipeline and job:
+
+1. **Set up** your schemas and landing volume in a catalog you can use, and land the data in it.
+2. **Define the pipeline and the job** in the lab notebook. The lab checks each definition and creates it.
+3. **Bronze**: ingest the raw CSV files with Auto Loader into streaming tables.
+4. **Silver**: type and validate the data with expectations, and keep the patient history (SCD Type 2) with AUTO CDC.
+5. **Gold**: build the analytics, current patients with their conditions and active conditions by city.
+6. **Run the job** and read the data quality report it publishes.
+7. **Load a change batch** and watch the patient history record each move.
+
+Your exercises are marked `# TODO:` in the code, each with a hint. Everything runs in the **Databricks Workspace UI**: there is no terminal, no local `git`, no CLI and no admin action required.
+
+### The workshop path
+
+The lab has three parts and four checkpoints. The step-by-step guide is [docs/LAB_GUIDE.md](docs/LAB_GUIDE.md).
+
+```
+Part 1 · The lab notebook (lab/patient_journey_lab)
+  Steps 1-4     Load the helpers, see your names, create your schemas and volume, land the data
+  Steps 5-6     Define your pipeline and your job                              Checkpoint 1
+Part 2 · The pipeline editor
+  Step 7        01_bronze.py: given, run it                                    Checkpoint 2
+  Step 8        02_silver.py: expectations, file arrival time, AUTO CDC        Checkpoint 3
+  Step 9        03_gold.py: active conditions, summary by city                 Checkpoint 4
+Part 3 · The lab notebook again
+  Step 10       Run the job
+  Step 11       Check each layer with lab.check(), then look at the results
+  Step 12       Read your data quality report
+  Step 13       Load a change batch and see the patient history
+  Step 14       Clean up (when your facilitator asks)
+```
+
+### What you create
+
+Every object starts with your **user prefix**:
+
+- your email address made safe for object names (`jane.doe@acme.com` → `jane_doe_acme_com`)
+
+So participants' objects never collide, even in a shared catalog.
 
 ```
 <catalog>
@@ -48,50 +91,111 @@ You own everything you create, and nobody else can see it unless you share it.
 └── <prefix>_patient_journey_logs     event_log_patient_journey               pipeline event log
 ```
 
-You write the definitions of the pipeline and the job in the notebook; the helpers check them and
-create both. The pipeline `<prefix>_patient_journey_pipeline` runs the Python in
-`src/pipeline/transformations` of your lab folder, where it is. The job `<prefix>_patient_journey_job`
-has two tasks:
+The pipeline `<prefix>_patient_journey_pipeline` runs the Python in `lab/pipeline/transformations` of your lab folder, where it is. The job `<prefix>_patient_journey_job` has two tasks:
 
 1. `patient_journey_tracking_pipeline` runs the pipeline update (serverless).
-2. `data_quality_report` (runs even when the update fails) reads the event log and produces the
-   report (rows written and dropped per table, results per expectation, recommendations) twice:
+2. `data_quality_report` (runs even when the update fails) reads the event log and produces the report (rows written and dropped per table, results per expectation, recommendations) twice:
    - `reports/latest.html` in the landing volume (styled HTML, plus one file per update);
-   - the notebook `<prefix>_data_quality_report` in the folder `<prefix>_patient_journey_reports` of your
-     home folder: the same report as Markdown cells, so anyone you share it with reads it without
-     running anything. It is overwritten on every run, links to the job run, and ends with a cell that
-     loads the styled HTML from the volume.
+   - `out/reports/DATA_QUALITY_REPORT.md` in your lab folder: the same report as a Markdown file, which the workspace shows formatted, so anyone you share it with reads it without running anything. It is overwritten on every run, links to the job run, and ends with the path of the styled HTML in the volume.
 
-The pipeline and job carry the tags `lab=patient-journey-lab` and `user_prefix=<prefix>`. The last
-notebook step deletes exactly your lab objects (your job, pipeline, schemas and reports folder) and
-keeps your lab folder.
+The pipeline and job carry the tags `lab=patient-journey-lab` and `user_prefix=<prefix>`. The last step of the lab notebook deletes exactly your lab objects (your job, pipeline, schemas and the reports in `out/reports`) and keeps the rest of your lab folder.
 
-Data quality rules: `valid_patient_id`, `valid_gender` and `valid_condition_description` drop rows;
-`valid_birthdate`, `valid_lifespan` and `valid_start_date` only record. The sample data has 8 patients
-with `Male`/`Female` instead of `M`/`F`, so the first report shows 8 rows dropped by `valid_gender`.
+Data quality rules: `valid_patient_id`, `valid_gender` and `valid_condition_description` drop rows; `valid_birthdate`, `valid_lifespan` and `valid_start_date` only record. The data has 8 patients with `Male`/`Female` instead of `M`/`F`, so the first report shows 8 rows dropped by `valid_gender`.
 
-## Repository layout
+### Repository layout
 
 ```
-lab/patient_journey_lab.py               the lab notebook participants run, with the pipeline and job definitions to fill in
-lab/lab_helpers.py                       helpers it loads with %run: names, schemas, sample data, definition checks, cleanup
-src/pipeline/transformations/            01 bronze, 02 silver, 03 gold (Python, pyspark.pipelines), with exercises to fill in
-src/pipeline/explorations/               ad-hoc event log queries (SQL notebook)
-src/notebooks/                           data_quality_report notebook + dq_report.py (SQL, HTML, Markdown)
-data/                                    sample data, gzip CSV (patients, conditions, patients_delta)
-scripts/test.sh                          offline tests
-scripts/expected_counts.py               expected row counts for a run, computed from data/
+databricks-workshop-patient-journey/
+├── lab/
+│   ├── patient_journey_lab.py       The lab notebook you run, with the pipeline and job definitions to fill in
+│   ├── lab_helpers.py               Helpers it loads with %run: names, schemas, landing the data, definition checks, lab.check(), cleanup
+│   ├── pipeline/
+│   │   ├── transformations/         01_bronze.py, 02_silver.py, 03_gold.py (pyspark.pipelines), with exercises to fill in
+│   │   └── explorations/            Ad-hoc event log queries (SQL notebook)
+│   └── data_quality_report/         The data_quality_report notebook and dq_report.py (SQL, HTML, Markdown)
+├── out/reports/                     DATA_QUALITY_REPORT.md, written by your job (not in the repository, Git ignores out/)
+├── data/                            The data, gzip CSV (patients, conditions, patients_delta)
+├── docs/
+│   └── LAB_GUIDE.md                 The step-by-step lab guide
+├── scripts/                         Offline tests (test.sh) and the expected row counts (expected_counts.py)
+└── tests/                           The offline test suite
 ```
 
-## Tests
+## Getting started
 
-```bash
-./scripts/test.sh                    # offline: lab helpers, report rendering, data contract
-python3 scripts/expected_counts.py   # numbers a live run should match
-```
+### Prerequisites
 
-On the Databricks network, set `PIP_INDEX_URL=https://pypi-proxy.dev.databricks.com/simple/` first.
+- **On Vocareum:** nothing. Your workspace, catalog and lab folder are ready.
+- **In your own workspace:**
+  - **serverless compute** for notebooks, jobs and pipelines;
+  - permission to create **pipelines and jobs**;
+  - a **catalog** where you can create schemas (`USE CATALOG` and `CREATE SCHEMA`).
 
-## Background
+### Get the workshop into your workspace
 
-Adapted from a Databricks HLS data-engineering workshop pipeline.
+The lab runs from your **lab folder**, a copy of this repository in your workspace home folder.
+
+#### On Vocareum
+
+The lab folder `databricks-workshop-patient-journey` is already in your home folder, and you have your own catalog. Skip to [You've got the code, now what?](#youve-got-the-code-now-what).
+
+#### In your own workspace: fork, then clone your fork as a Git folder
+
+1. **Fork** this repository to your own GitHub account (top-right **Fork** button on GitHub).
+2. In Databricks, open **Workspace → Home → Create → Git folder**.
+3. Paste the **HTTPS URL of your fork** (for example `https://github.com/<you>/databricks-workshop-patient-journey`) and click **Create Git folder**.
+
+> [!IMPORTANT]
+> Don't pull or sync your fork during a session, on GitHub or in the Git folder: keep your lab files as they were when you started, with the code you wrote.
+
+#### In your own workspace: download repo and upload to workspace
+
+1. Download the `main` branch of this repo as a .zip file.
+2. In Databricks, go to **Workspace → Home**, and click on the three dots menu next to the Share button.
+3. Click on **Import**, drag and drop or select the .zip file, and click **Import**.
+
+### You've got the code, now what?
+
+Open the workshop directory, and open the `docs/LAB_GUIDE.md` file. Follow the guide's instructions and ask for help if you get stuck, run into issues or have a question.
+
+## How you know you passed: lab.check()
+
+The lab checks the **state you built**, the definitions you wrote and the tables they produce, never _how_ you wrote your code. There are three checks, all in the lab notebook (`lab/patient_journey_lab`):
+
+- **Step 5 and Step 6** check your pipeline and job definitions before they create anything. If something is missing, they create nothing and list what to fix, for example _libraries is empty: point the pipeline at your transformations folder, with a glob that includes every file in it_.
+- **Step 11** runs `lab.check()` after the job has run. It compares each layer's row counts with the completed pipeline's, and checks the silver exercises that leave the counts the same: the expectations, and that each patient version starts when its file arrived. It prints one line per layer:
+
+  ```python
+  lab.check()
+  # bronze: OK
+  # silver: patients_silver has 23,461 rows, expected 23,453: is valid_gender dropping the patients that fail it (expect_or_drop)?
+  # gold: not checked until silver is right
+  ```
+
+- **Step 13** runs `lab.check()` again against the counts with the change batch loaded.
+
+Fix the exercise it points at, run the job again (with `lab.run_job(full_refresh=True)` after a change to a bronze or silver file), and run `lab.check()` again. **When every layer says OK, you passed.**
+
+At each of the four checkpoints, your facilitator shows the solution for that part, so everyone can catch up and continue together.
+
+## Genie Code Usage Policy
+
+The goal of the workshop is to provide you with hands-on experience building Lakeflow/SDP pipelines in Databricks. As such, work with Genie Code to amplify your learnings by pair programming and asking lots of questions, rather than have it do the workshop for you.
+
+## Workshop releases
+
+Workshop releases on `main` are identified by annotated [Semantic Version](https://semver.org/) tags (see [GitHub releases](https://github.com/pablordoricaw/databricks-workshop-patient-journey/releases)). Use them to pin a stable workshop version in your fork.
+
+Here is how SemVer translates to this workshop:
+
+- `v1.0.0`: first stable workshop release.
+- `v1.1.0`: new exercises, modules, or materially expanded content.
+- `v1.1.1`: corrections, clarified instructions, broken-link fixes, or other compatible workshop fixes.
+- `v2.0.0`: changes that substantially alter the workshop flow or invalidate prior setup or materials.
+- `v1.2.0-rc.1`: optional rehearsal or review release before a major workshop event.
+
+To develop or maintain the workshop, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Furthering your Databricks skills
+
+Want to keep building after the workshop? Explore the official [Databricks Training and Certification](https://www.databricks.com/learn/training/home) catalog for self-paced courses, instructor-led training, and certification paths across data engineering, analytics, and AI.

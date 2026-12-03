@@ -111,6 +111,10 @@ class FakeUC:
                         raise ApiError("RESOURCE_DOES_NOT_EXIST", f"Job {body['job_id']} does not exist")
                     del uc.jobs[body["job_id"]]
                     return {}
+                if path == "/api/2.0/workspace/get-status" and query["path"].endswith(".md"):
+                    if query["path"] not in uc.folders:
+                        raise ApiError("RESOURCE_DOES_NOT_EXIST", f"Path ({query['path']}) doesn't exist.")
+                    return {"object_id": 99}
                 if path == "/api/2.0/workspace/delete":
                     gone = {f for f in uc.folders if f == body["path"] or f.startswith(body["path"] + "/")}
                     if not gone:
@@ -154,15 +158,23 @@ def test_every_lab_object_name_starts_with_the_user_prefix():
     ]
     assert n["pipeline"] == "jane_doe_acme_com_patient_journey_pipeline"
     assert n["job"] == "jane_doe_acme_com_patient_journey_job"
-    assert n["report_notebook"] == "jane_doe_acme_com_data_quality_report"
     assert n["landing"] == "/Volumes/workshop/jane_doe_acme_com_patient_journey_raw/landing"
     assert n["event_log_table"].startswith("workshop.jane_doe_acme_com_patient_journey_logs.")
 
 
-def test_the_report_notebook_is_published_outside_the_lab_folder():
+def test_the_markdown_report_is_written_to_out_reports_in_the_lab_folder():
     n = lh.names_for("jane_doe_acme_com", "jane.doe@acme.com", "workshop", LAB_FOLDER.format(me="jane.doe@acme.com"))
-    assert n["reports_folder"] == "/Workspace/Users/jane.doe@acme.com/jane_doe_acme_com_patient_journey_reports"
-    assert not (n["reports_folder"] + "/").startswith(n["lab_folder"] + "/")
+    assert n["reports_folder"] == f"{n['lab_folder']}/out/reports"
+    assert n["report_markdown"] == f"{n['lab_folder']}/out/reports/DATA_QUALITY_REPORT.md"
+
+
+def test_the_markdown_report_link_names_the_file_once_the_job_has_written_it():
+    uc = FakeUC()
+    lab = lab_for(uc, "a@lab.example")
+    lab.start()
+    assert lab.report_markdown_link() is None
+    uc.folders.add(lab.n["report_markdown"])
+    assert lab.report_markdown_link() == f"https://ws.example/#workspace{lab.n['report_markdown']}"
 
 
 def test_start_names_everything_after_the_signed_in_participant():
@@ -184,7 +196,7 @@ def test_create_storage_is_idempotent():
     assert len(volumes) == 2  # asked twice, the second time it already exists
 
 
-def lab_with_sample_data(tmp_path, files_per_folder, mtime=None):
+def lab_with_data(tmp_path, files_per_folder, mtime=None):
     """A started lab whose lab folder has the given number of sample files in each data folder.
 
     mtime maps a data folder to the modification time its files get (seconds), to stand for an older or newer copy."""
@@ -201,13 +213,13 @@ def lab_with_sample_data(tmp_path, files_per_folder, mtime=None):
     return lab
 
 
-def test_copy_sample_data_reads_the_lab_folder_and_holds_back_the_change_batch(tmp_path):
-    lab = lab_with_sample_data(tmp_path, {"patients": 8, "conditions": 8, "patients_delta": 1})
+def test_land_data_reads_the_lab_folder_and_holds_back_the_change_batch(tmp_path):
+    lab = lab_with_data(tmp_path, {"patients": 8, "conditions": 8, "patients_delta": 1})
     landing = tmp_path / "landing"
-    assert lab.copy_sample_data(landing=str(landing)) == {"copied": 16, "skipped": 0}
+    assert lab.land_data(landing=str(landing)) == {"landed": 16, "skipped": 0}
     assert sorted(p.name for p in landing.iterdir()) == ["conditions", "patients"]
-    assert lab.copy_sample_data(landing=str(landing)) == {"copied": 0, "skipped": 16}
-    assert lab.load_change_batch(landing=str(landing))["copied"] == 1
+    assert lab.land_data(landing=str(landing)) == {"landed": 0, "skipped": 16}
+    assert lab.load_change_batch(landing=str(landing))["landed"] == 1
     assert sorted(p.name for p in (landing / "patients").iterdir())[-1] == "patients_delta-00000.csv.gz"
     assert not (landing / "patients_delta").exists()
 
@@ -217,10 +229,10 @@ def test_the_change_batch_lands_later_than_the_base_files_even_when_its_source_f
     # file the time it landed, not the time it has in the lab folder. The base sources are dated in the future, so
     # a copy that kept the source times would put them after the change batch.
     future, past = 4_000_000_000, 1_000_000_000
-    lab = lab_with_sample_data(tmp_path, {"patients": 1, "conditions": 1, "patients_delta": 1},
+    lab = lab_with_data(tmp_path, {"patients": 1, "conditions": 1, "patients_delta": 1},
                                mtime={"patients": future, "conditions": future, "patients_delta": past})
     landing = tmp_path / "landing"
-    lab.copy_sample_data(landing=str(landing))
+    lab.land_data(landing=str(landing))
     lab.load_change_batch(landing=str(landing))
     base, delta = (os.stat(landing / "patients" / name).st_mtime_ns
                    for name in ("patients-00000.csv.gz", "patients_delta-00000.csv.gz"))
@@ -282,10 +294,9 @@ def test_the_report_gets_only_parameters_its_notebook_declares():
     lab = lab_for(FakeUC(), "a@lab.example")
     lab.start()
     params = lab.report_parameters()
-    widgets = set(re.findall(r'dbutils\.widgets\.text\("(\w+)"', (ROOT / "src/notebooks/data_quality_report.py").read_text()))
-    assert set(params) <= widgets and "report_name" in params
-    assert params["report_name"] == lab.n["report_notebook"]
-    assert params["report_notebook_dir"] == lab.n["reports_folder"]
+    widgets = set(re.findall(r'dbutils\.widgets\.text\("(\w+)"', (ROOT / "lab/data_quality_report/data_quality_report.py").read_text()))
+    assert set(params) <= widgets and "report_markdown_path" in params
+    assert params["report_markdown_path"] == lab.n["report_markdown"]
     assert params["event_log_table"] == lab.n["event_log_table"]
 
 
@@ -482,7 +493,7 @@ def test_lab_folder_is_found_even_if_the_git_folder_was_renamed():
     assert lh.lab_folder_from("/Users/j@a.com/my-fork/lab/patient_journey_lab") == "/Workspace/Users/j@a.com/my-fork"
 
 
-@pytest.mark.parametrize("notebook", ["lab/patient_journey_lab.py", "lab/lab_helpers.py", "src/notebooks/data_quality_report.py"])
+@pytest.mark.parametrize("notebook", ["lab/patient_journey_lab.py", "lab/lab_helpers.py", "lab/data_quality_report/data_quality_report.py"])
 def test_every_magic_cell_starts_with_its_magic_command(notebook):
     cells = (ROOT / notebook).read_text().split("# COMMAND ----------")
     for cell in cells:

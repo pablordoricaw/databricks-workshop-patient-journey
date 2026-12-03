@@ -1,4 +1,4 @@
-"""Sample data: shape and the quirks the pipeline has to handle (offline)."""
+"""The data: shape and the quirks the pipeline has to handle (offline)."""
 
 import gzip
 from datetime import date
@@ -95,7 +95,7 @@ def test_delta_batch_updates_existing_patients_only():
     assert len(delta) == 4 and all(r["Id"] in base for r in delta)
 
 
-def test_the_counts_lab_check_expects_are_the_ones_the_sample_data_gives(counts):
+def test_the_counts_lab_check_expects_are_the_ones_the_data_gives(counts):
     # lab_helpers can't read 1.2 million rows in the notebook each time, so it keeps them as a constant.
     import lab_helpers as lh
 
