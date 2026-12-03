@@ -40,7 +40,7 @@ help:
 	@echo "  make notes           print the release notes (commit titles since the previous tag)"
 	@echo "  make publish         confirm the gh account, push $(RELEASE_BRANCH), tag $(TAG), publish the GitHub release"
 	@echo "  make test            run the offline test suite in this checkout"
-	@echo "  make skeleton        regenerate the lab files from solutions/ (each exercise becomes its hint and stub)"
+	@echo "  make skeleton        regenerate the lab files from solutions/ (each exercise becomes its hint and stub), and the facilitator guide's solutions"
 	@echo "  make vocareum-zip    build the content ZIP of the newest stable release on origin (RELEASE=<tag> for another)"
 	@echo "  make vocareum-deploy upload the Vocareum courseware and part settings (needs VOCAREUM_PAT; DRY_RUN=1 sends nothing)"
 

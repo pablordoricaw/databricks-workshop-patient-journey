@@ -161,3 +161,90 @@ def test_only_newlines_end_a_line_and_markers_may_have_trailing_spaces():
     # str.splitlines() would also split on characters such as U+2028 inside a string literal.
     solution = "x = 'a b'\n# TODO-BEGIN: hint  \nsolve()\n# TODO-STUB \n# stub()\n# TODO-END\t\n"
     assert skeleton.generate(solution) == "x = 'a b'\n# TODO: hint\nstub()\n"
+
+
+# The facilitator guide: each checkpoint shows the exercises' solutions, filled in from solutions/.
+
+
+def test_each_exercise_gives_its_hint_and_its_solution_lines_dedented():
+    assert skeleton.exercises(NOTEBOOK_SOLUTION) == [
+        ("run the pipeline on serverless compute", '"serverless": True,'),
+        ("start an update and wait for it", "return lab.run_pipeline(wait=True)"),
+    ]
+    nested = "if x:\n    # TODO-BEGIN: hint\n    a = (\n        1\n    )\n    # TODO-STUB\n    # TODO-END\n"
+    assert skeleton.exercises(nested) == [("hint", "a = (\n    1\n)")]
+    assert skeleton.exercises("x = 1\n") == []
+
+
+def guide_repo(tmp_path):
+    (tmp_path / "solutions/lab").mkdir(parents=True)
+    (tmp_path / "solutions/lab/a.py").write_text(
+        "x = 1\n# TODO-BEGIN: set y\ny = 2\n# TODO-STUB\n# y = 0\n# TODO-END\n"
+        "    # TODO-BEGIN: set z\n    z = 3\n    # TODO-STUB\n    # TODO-END\n"
+    )
+    (tmp_path / "solutions/lab/given.py").write_text("x = 1\n")
+    return tmp_path
+
+
+def test_the_guide_gets_each_exercise_of_a_solution_in_its_region_and_nothing_else_changes(tmp_path):
+    guide = "# Guide\n\n<!-- solution: solutions/lab/a.py -->\nstale text\n<!-- end solution -->\n\nAfter.\n"
+    assert skeleton.fill_guide(guide, guide_repo(tmp_path)) == (
+        "# Guide\n\n"
+        "<!-- solution: solutions/lab/a.py -->\n"
+        "From [`solutions/lab/a.py`](../../solutions/lab/a.py):\n\n"
+        "**set y**\n\n```python\ny = 2\n```\n\n"
+        "**set z**\n\n```python\nz = 3\n```\n"
+        "<!-- end solution -->\n\nAfter.\n"
+    )
+
+
+def test_a_solution_without_exercises_gets_only_its_link_and_filling_again_changes_nothing(tmp_path):
+    root = guide_repo(tmp_path)
+    once = skeleton.fill_guide("<!-- solution: solutions/lab/given.py -->\n<!-- end solution -->\n", root)
+    assert once == (
+        "<!-- solution: solutions/lab/given.py -->\n"
+        "From [`solutions/lab/given.py`](../../solutions/lab/given.py): nothing to fill in.\n"
+        "<!-- end solution -->\n"
+    )
+    assert skeleton.fill_guide(once, root) == once
+
+
+@pytest.mark.parametrize(
+    "guide",
+    [
+        "<!-- solution: solutions/lab/missing.py -->\n<!-- end solution -->\n",
+        "<!-- solution: solutions/lab/a.py -->\ntext\n",
+        "<!-- end solution -->\n",
+    ],
+    ids=["unknown-path", "unclosed", "stray-end"],
+)
+def test_a_broken_guide_region_is_rejected_with_the_line_number(tmp_path, guide):
+    with pytest.raises(skeleton.GuideError, match=r"line \d+"):
+        skeleton.fill_guide(guide, guide_repo(tmp_path))
+
+
+def test_make_skeleton_also_fills_the_facilitator_guide_and_a_second_run_changes_nothing(tmp_path):
+    root = guide_repo(tmp_path)
+    (root / skeleton.GUIDE).parent.mkdir(parents=True)
+    (root / skeleton.GUIDE).write_text("<!-- solution: solutions/lab/given.py -->\n<!-- end solution -->\n")
+    assert skeleton.GUIDE in skeleton.write(root)
+    assert "nothing to fill in" in (root / skeleton.GUIDE).read_text()
+    assert skeleton.write(root) == []
+
+
+def test_the_committed_facilitator_guide_is_up_to_date_with_the_solutions():
+    guide = (ROOT / skeleton.GUIDE).read_text()
+    assert skeleton.fill_guide(guide, ROOT) == guide, "out of date with solutions/: run make skeleton"
+
+
+def test_every_solution_with_an_exercise_has_a_checkpoint_in_the_facilitator_guide():
+    guide = (ROOT / skeleton.GUIDE).read_text()
+    named = {m.group(1) for m in map(skeleton.REGION_BEGIN.match, guide.split("\n")) if m}
+    with_exercises = {f"{skeleton.SOLUTIONS}/{p}" for p in skeleton.build(ROOT)
+                      if skeleton.exercises((ROOT / skeleton.SOLUTIONS / p).read_text())}
+    assert with_exercises and with_exercises - named == set()
+
+
+def test_the_release_strips_the_facilitator_guide():
+    assert any(str(skeleton.GUIDE).startswith(f"{s}/") for s in makefile_list("MAINTAINER_ONLY"))
+    assert not skeleton.ANY_MARKER.search((ROOT / skeleton.GUIDE).read_text())

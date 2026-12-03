@@ -109,7 +109,7 @@ Open **02_silver.py**. It types and cleans the data and checks it with **expecta
 - take each record's **file_time** from when its file arrived in your landing volume;
 - keep every version of each patient, with an **AUTO CDC** flow.
 
-Click **Run file**. Click *patients_silver* in the graph to see how many rows each rule passed or dropped.
+Click **Run file**. The graph shows *patients_silver* (23,453 rows), *conditions_silver* (1,222,410 rows) and *patients_scd2* (23,453 rows). Click *patients_silver* in the graph to see how many rows each rule passed or dropped.
 
 > **Checkpoint 3.**
 
@@ -120,7 +120,7 @@ Open **03_gold.py**. It builds the analytics: current patients with their condit
 - keep only the active conditions of living patients;
 - count each patient once per condition and city, with their average age.
 
-Click **Run file**, then **Run pipeline** to run all three files together.
+Click **Run file**. The graph shows *patients_conditions* (1,221,626 rows) and *active_conditions_summary* (26,471 rows). Then click **Run pipeline** to run all three files together.
 
 > **Checkpoint 4.**
 
