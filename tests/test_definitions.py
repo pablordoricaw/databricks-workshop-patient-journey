@@ -31,8 +31,8 @@ def test_the_solution_creates_the_same_pipeline_and_job_as_the_helpers_did_befor
     assert pipeline["spec"] == {
         "name": n["pipeline"], "catalog": "workshop", "schema": n["bronze"],
         "serverless": True, "channel": "CURRENT", "continuous": False, "development": False,
-        "root_path": f"{folder}/src/pipeline",
-        "libraries": [{"glob": {"include": f"{folder}/src/pipeline/transformations/**"}}],
+        "root_path": f"{folder}/lab/pipeline",
+        "libraries": [{"glob": {"include": f"{folder}/lab/pipeline/transformations/**"}}],
         "configuration": {"landing_path": n["landing"], "bronze_schema": n["bronze"],
                           "silver_schema": n["silver"], "gold_schema": n["gold"]},
         "event_log": {"catalog": "workshop", "schema": n["logs"], "name": "event_log_patient_journey"},
@@ -50,7 +50,7 @@ def test_the_solution_creates_the_same_pipeline_and_job_as_the_helpers_did_befor
                 "depends_on": [{"task_key": "patient_journey_tracking_pipeline"}],
                 "run_if": "ALL_DONE",
                 "notebook_task": {
-                    "notebook_path": f"{folder}/src/notebooks/data_quality_report",
+                    "notebook_path": f"{folder}/lab/data_quality_report/data_quality_report",
                     "source": "WORKSPACE",
                     "base_parameters": {
                         "catalog": "workshop",

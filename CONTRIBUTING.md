@@ -77,7 +77,7 @@ Preserve the participant-ready state on `main`: none of the `MAINTAINER_ONLY` pa
 
 ## Exercises and the Skeleton
 
-The solutions in `solutions/` are the only hand-written copy of the code participants write. The lab files at the same path without the `solutions/` prefix (for example `src/pipeline/transformations/01_bronze.py`, or the lab notebook `lab/patient_journey_lab.py` with its pipeline and job definitions) are the skeleton, generated from them, with each exercise left as a hint and a stub. Don't edit the skeleton by hand. Edit the solution, then run `make skeleton`. The docstring of [scripts/skeleton.py](https://github.com/pablordoricaw/databricks-workshop-patient-journey/blob/dev/scripts/skeleton.py) explains how to mark an exercise. Like `solutions/`, it exists only on `dev`.
+The solutions in `solutions/` are the only hand-written copy of the code participants write. The lab files at the same path without the `solutions/` prefix (for example `lab/pipeline/transformations/01_bronze.py`, or the lab notebook `lab/patient_journey_lab.py` with its pipeline and job definitions) are the skeleton, generated from them, with each exercise left as a hint and a stub. Don't edit the skeleton by hand. Edit the solution, then run `make skeleton`. The docstring of [scripts/skeleton.py](https://github.com/pablordoricaw/databricks-workshop-patient-journey/blob/dev/scripts/skeleton.py) explains how to mark an exercise. Like `solutions/`, it exists only on `dev`.
 
 `make skeleton` also fills in the solution under each checkpoint of the facilitator guide (`docs/facilitators/FACILITATOR_GUIDE.md`, on `dev` only), so the guide always shows the current solutions.
 

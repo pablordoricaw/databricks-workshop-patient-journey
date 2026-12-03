@@ -145,7 +145,7 @@ Run the cell under **Step 4**. It takes about a minute.
 
 The cell under **Step 5** holds the definition of your **pipeline**, a Lakeflow Spark Declarative Pipeline on serverless compute. It has two exercises:
 
-- **libraries:** the code the pipeline runs, the Python files in `src/pipeline/transformations` of your lab folder (`lab.lab_folder`).
+- **libraries:** the code the pipeline runs, the Python files in `lab/pipeline/transformations` of your lab folder (`lab.lab_folder`).
 - **configuration:** the values that code reads with `spark.conf.get`: `landing_path` (your landing volume) and the names of your bronze, silver and gold schemas (`bronze_schema`, `silver_schema`, `gold_schema`).
 
 Leave the other settings as they are. Run the cell. It checks your definition before it creates your pipeline. If something is missing, it creates nothing and lists what to fix, for example _libraries is empty: point the pipeline at your transformations folder, with a glob that includes every file in it_. Fix it and run the cell again.

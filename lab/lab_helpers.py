@@ -17,7 +17,7 @@ import time
 LAB_MARKER = "patient-journey-lab"
 LAYERS = ("raw", "bronze", "silver", "gold", "logs")
 TERMINAL_RUN_STATES = ("TERMINATED", "SKIPPED", "INTERNAL_ERROR")
-PIPELINE_CODE = "src/pipeline/transformations"  # in the lab folder
+PIPELINE_CODE = "lab/pipeline/transformations"  # in the lab folder
 
 
 def _task_result(task: dict) -> str:
@@ -223,7 +223,7 @@ def pipeline_problems(pipeline: dict, n: dict) -> list:
     if pipeline.get("continuous"):
         problems.append(f"continuous is {pipeline['continuous']}: set it to False, so each run of your job starts an update "
                         "that stops when it's done")
-    want("root_path", f"{n['lab_folder']}/src/pipeline", "keep it as given: the src/pipeline folder of your lab folder")
+    want("root_path", f"{n['lab_folder']}/lab/pipeline", "keep it as given: the lab/pipeline folder of your lab folder")
     libraries = pipeline.get("libraries")
     if not libraries:
         problems.append("libraries is empty: point the pipeline at your transformations folder, with a glob that includes "
@@ -246,7 +246,7 @@ def pipeline_problems(pipeline: dict, n: dict) -> list:
     return problems
 
 
-REPORT_NOTEBOOK = "src/notebooks/data_quality_report"  # in the lab folder
+REPORT_NOTEBOOK = "lab/data_quality_report/data_quality_report"  # in the lab folder
 
 
 def report_parameters(n: dict) -> dict:

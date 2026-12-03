@@ -65,10 +65,10 @@ Done: the Step 6 cell shows *Job created: …_patient_journey_job* and its links
 <!-- solution: solutions/lab/patient_journey_lab.py -->
 From [`solutions/lab/patient_journey_lab.py`](../../solutions/lab/patient_journey_lab.py):
 
-**the code the pipeline runs: a glob that includes every file in src/pipeline/transformations of your lab folder (lab.lab_folder)**
+**the code the pipeline runs: a glob that includes every file in lab/pipeline/transformations of your lab folder (lab.lab_folder)**
 
 ```python
-"libraries": [{"glob": {"include": f"{lab.lab_folder}/src/pipeline/transformations/**"}}],
+"libraries": [{"glob": {"include": f"{lab.lab_folder}/lab/pipeline/transformations/**"}}],
 ```
 
 **the values the code reads with spark.conf.get: landing_path (your landing volume), bronze_schema, silver_schema and gold_schema**
@@ -100,16 +100,16 @@ From [`solutions/lab/patient_journey_lab.py`](../../solutions/lab/patient_journe
 
 Done: after **Run file** on `01_bronze.py`, the graph shows *patients_bronze* (23,461 rows) and *conditions_bronze* (1,222,410 rows). Bronze is given, so this checkpoint is a walk-through of the file: Auto Loader, and the file details (`_metadata`) that silver's `file_time` reads.
 
-<!-- solution: solutions/src/pipeline/transformations/01_bronze.py -->
-From [`solutions/src/pipeline/transformations/01_bronze.py`](../../solutions/src/pipeline/transformations/01_bronze.py): nothing to fill in.
+<!-- solution: solutions/lab/pipeline/transformations/01_bronze.py -->
+From [`solutions/lab/pipeline/transformations/01_bronze.py`](../../solutions/lab/pipeline/transformations/01_bronze.py): nothing to fill in.
 <!-- end solution -->
 
 ### Checkpoint 3 · Silver (Step 8)
 
 Done: after **Run file** on `02_silver.py`, the graph shows *patients_silver* (23,453 rows: the 8 patients with gender *Male* or *Female* dropped), *conditions_silver* (1,222,410) and *patients_scd2* (23,453). Clicking *patients_silver* shows `valid_lifespan` among its rules, as a warning with 0 failures. A participant who changed `02_silver.py` after its tables were built needs **Run file with full table refresh**: these are streaming tables.
 
-<!-- solution: solutions/src/pipeline/transformations/02_silver.py -->
-From [`solutions/src/pipeline/transformations/02_silver.py`](../../solutions/src/pipeline/transformations/02_silver.py):
+<!-- solution: solutions/lab/pipeline/transformations/02_silver.py -->
+From [`solutions/lab/pipeline/transformations/02_silver.py`](../../solutions/lab/pipeline/transformations/02_silver.py):
 
 **drop the patients whose gender is not M or F**
 
@@ -147,8 +147,8 @@ dp.create_auto_cdc_flow(
 
 Done: after **Run file** on `03_gold.py`, the graph shows *patients_conditions* (1,221,626 rows) and *active_conditions_summary* (26,471). Then **Run pipeline** runs all three files together.
 
-<!-- solution: solutions/src/pipeline/transformations/03_gold.py -->
-From [`solutions/src/pipeline/transformations/03_gold.py`](../../solutions/src/pipeline/transformations/03_gold.py):
+<!-- solution: solutions/lab/pipeline/transformations/03_gold.py -->
+From [`solutions/lab/pipeline/transformations/03_gold.py`](../../solutions/lab/pipeline/transformations/03_gold.py):
 
 **keep only the active conditions (is_active, a BOOLEAN) and the living patients (no deathdate)**
 

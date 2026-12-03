@@ -92,7 +92,7 @@ display(dbutils.fs.ls(f"{lab.n['landing']}/patients"))
 # MAGIC %md
 # MAGIC ## Step 5 · Define your pipeline
 # MAGIC Your **pipeline** is a Lakeflow Spark Declarative Pipeline on serverless compute. Its definition says which
-# MAGIC code it runs (the Python files in `src/pipeline/transformations` of your lab folder), and the values that code
+# MAGIC code it runs (the Python files in `lab/pipeline/transformations` of your lab folder), and the values that code
 # MAGIC reads with `spark.conf.get`: where your files land and the names of your schemas.
 # MAGIC
 # MAGIC Fill in the two exercises, then run the cell. It checks your definition before it creates (or updates) your
@@ -108,8 +108,8 @@ pipeline = {
     "channel": "CURRENT",
     "continuous": False,  # triggered: each update reads the new files, then stops
     "development": False,
-    "root_path": f"{lab.lab_folder}/src/pipeline",  # the folder the pipeline editor shows
-    # TODO: the code the pipeline runs: a glob that includes every file in src/pipeline/transformations of your lab folder (lab.lab_folder)
+    "root_path": f"{lab.lab_folder}/lab/pipeline",  # the folder the pipeline editor shows
+    # TODO: the code the pipeline runs: a glob that includes every file in lab/pipeline/transformations of your lab folder (lab.lab_folder)
     "libraries": [],
     # TODO: the values the code reads with spark.conf.get: landing_path (your landing volume), bronze_schema, silver_schema and gold_schema
     "configuration": {},
@@ -143,7 +143,7 @@ job = {
             "task_key": "data_quality_report",
             # TODO: run after task 1, even if the pipeline failed (depends_on and run_if)
             "notebook_task": {
-                "notebook_path": f"{lab.lab_folder}/src/notebooks/data_quality_report",
+                "notebook_path": f"{lab.lab_folder}/lab/data_quality_report/data_quality_report",
                 "source": "WORKSPACE",
                 "base_parameters": lab.report_parameters(),  # your event log, and where to write the report
             },

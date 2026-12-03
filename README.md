@@ -91,7 +91,7 @@ So participants' objects never collide, even in a shared catalog.
 └── <prefix>_patient_journey_logs     event_log_patient_journey               pipeline event log
 ```
 
-The pipeline `<prefix>_patient_journey_pipeline` runs the Python in `src/pipeline/transformations` of your lab folder, where it is. The job `<prefix>_patient_journey_job` has two tasks:
+The pipeline `<prefix>_patient_journey_pipeline` runs the Python in `lab/pipeline/transformations` of your lab folder, where it is. The job `<prefix>_patient_journey_job` has two tasks:
 
 1. `patient_journey_tracking_pipeline` runs the pipeline update (serverless).
 2. `data_quality_report` (runs even when the update fails) reads the event log and produces the report (rows written and dropped per table, results per expectation, recommendations) twice:
@@ -108,12 +108,11 @@ Data quality rules: `valid_patient_id`, `valid_gender` and `valid_condition_desc
 databricks-workshop-patient-journey/
 ├── lab/
 │   ├── patient_journey_lab.py       The lab notebook you run, with the pipeline and job definitions to fill in
-│   └── lab_helpers.py               Helpers it loads with %run: names, schemas, landing the data, definition checks, lab.check(), cleanup
-├── src/
+│   ├── lab_helpers.py               Helpers it loads with %run: names, schemas, landing the data, definition checks, lab.check(), cleanup
 │   ├── pipeline/
 │   │   ├── transformations/         01_bronze.py, 02_silver.py, 03_gold.py (pyspark.pipelines), with exercises to fill in
 │   │   └── explorations/            Ad-hoc event log queries (SQL notebook)
-│   └── notebooks/                   The data_quality_report notebook and dq_report.py (SQL, HTML, Markdown)
+│   └── data_quality_report/         The data_quality_report notebook and dq_report.py (SQL, HTML, Markdown)
 ├── data/                            The data, gzip CSV (patients, conditions, patients_delta)
 ├── docs/
 │   └── LAB_GUIDE.md                 The step-by-step lab guide

@@ -282,7 +282,7 @@ def test_the_report_gets_only_parameters_its_notebook_declares():
     lab = lab_for(FakeUC(), "a@lab.example")
     lab.start()
     params = lab.report_parameters()
-    widgets = set(re.findall(r'dbutils\.widgets\.text\("(\w+)"', (ROOT / "src/notebooks/data_quality_report.py").read_text()))
+    widgets = set(re.findall(r'dbutils\.widgets\.text\("(\w+)"', (ROOT / "lab/data_quality_report/data_quality_report.py").read_text()))
     assert set(params) <= widgets and "report_name" in params
     assert params["report_name"] == lab.n["report_notebook"]
     assert params["report_notebook_dir"] == lab.n["reports_folder"]
@@ -482,7 +482,7 @@ def test_lab_folder_is_found_even_if_the_git_folder_was_renamed():
     assert lh.lab_folder_from("/Users/j@a.com/my-fork/lab/patient_journey_lab") == "/Workspace/Users/j@a.com/my-fork"
 
 
-@pytest.mark.parametrize("notebook", ["lab/patient_journey_lab.py", "lab/lab_helpers.py", "src/notebooks/data_quality_report.py"])
+@pytest.mark.parametrize("notebook", ["lab/patient_journey_lab.py", "lab/lab_helpers.py", "lab/data_quality_report/data_quality_report.py"])
 def test_every_magic_cell_starts_with_its_magic_command(notebook):
     cells = (ROOT / notebook).read_text().split("# COMMAND ----------")
     for cell in cells:

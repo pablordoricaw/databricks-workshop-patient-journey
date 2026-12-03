@@ -18,7 +18,7 @@ SELECT * FROM IDENTIFIER(:event_log_table) ORDER BY timestamp DESC LIMIT 10
 -- COMMAND ----------
 
 -- Rows written and rows dropped by expectations, per table, for the latest update.
--- Same rules as the data quality report (src/notebooks/dq_report.py):
+-- Same rules as the data quality report (lab/data_quality_report/dq_report.py):
 -- written = output rows + upserted rows (the AUTO CDC flow behind patients_scd2 reports only upserts),
 -- failure rate = dropped / (written + dropped).
 WITH latest_update AS (
