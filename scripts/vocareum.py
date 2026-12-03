@@ -124,7 +124,9 @@ def vocareum_send(token: str):
     def send(method, path, body=None):
         request = urllib.request.Request(
             f"{API}/{path}", method=method, data=None if body is None else json.dumps(body).encode(),
-            headers={"Authorization": f"Token {token}", "Content-Type": "application/json"})
+            # Vocareum's Cloudflare front end rejects urllib's default User-Agent (error code 1010).
+            headers={"Authorization": f"Token {token}", "Content-Type": "application/json",
+                     "User-Agent": "workshop-courseware-deploy/1.0"})
         try:
             with urllib.request.urlopen(request, timeout=300) as response:
                 return json.load(response)
