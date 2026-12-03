@@ -148,7 +148,8 @@ def test_each_deploy_sends_a_new_manifest_guid(repo):
     assert guids[0] != guids[1]
 
 
-def test_a_content_zip_without_the_entry_notebook_is_refused_before_anything_is_sent(tmp_path):
+def test_a_content_zip_without_the_entry_notebook_is_refused_before_anything_is_sent(tmp_path, monkeypatch):
+    monkeypatch.setitem(vocareum.CONFIG["content"], "entry", "lab/patient_journey_lab")
     git(tmp_path, "init", "-q")
     (tmp_path / "README.md").write_text("# no lab notebook\n")
     git(tmp_path, "add", "-A")
@@ -180,11 +181,60 @@ def test_a_dry_run_sends_nothing_and_shows_what_it_would_send(repo):
         assert expected in shown
 
 
+def test_without_an_entry_notebook_any_lab_files_are_accepted(tmp_path, monkeypatch):
+    monkeypatch.delitem(vocareum.CONFIG["content"], "entry", raising=False)
+    git(tmp_path, "init", "-q")
+    (tmp_path / "README.md").write_text("# no lab notebook\n")
+    git(tmp_path, "add", "-A")
+    git(tmp_path, "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "-m", "x")
+    git(tmp_path, "tag", "v1.0.0")
+    fake = FakeVocareum()
+    vocareum.deploy(release(tmp_path), send=fake, log=lambda *_: None)
+    assert "courseware/config.json" in uploaded(fake).namelist()
+
+
 def test_the_entry_notebook_ships_in_the_lab_files():
-    entry = json.loads((vocareum.COURSEWARE / "config.json").read_text())["content"]["entry"]
+    entry = json.loads((vocareum.COURSEWARE / "config.json").read_text())["content"].get("entry")
+    if entry is None:
+        pytest.skip("config.json sets no entry notebook: Vocareum opens the workspace")
     tracked = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
     assert f"{entry}.py" in tracked
     assert not any(entry == s or entry.startswith(f"{s}/") for s in makefile_list("MAINTAINER_ONLY"))
+
+
+# The build: the courseware for a manual upload in Vocareum's UI, or for the API upload.
+
+COURSEWARE_FILES = ["config.json", "databricks-workshop-patient-journey-content.zip", "manifest.mf"]
+
+
+def test_a_manual_build_writes_the_three_courseware_files_as_they_are(repo, tmp_path):
+    out = vocareum.build(release(repo), "manual", tmp_path)
+    assert out == tmp_path / "manual" / "courseware"
+    assert sorted(p.name for p in out.iterdir()) == COURSEWARE_FILES
+    assert (out / "databricks-workshop-patient-journey-content.zip").read_bytes() == release(repo)
+    assert uuid.UUID(json.loads((out / "manifest.mf").read_text())["guid"]).version == 4
+    assert json.loads((out / "config.json").read_text())["content"]["folder"] == "databricks-workshop-patient-journey"
+
+
+def test_a_manual_build_replaces_the_previous_one(repo, tmp_path):
+    stale = tmp_path / "manual" / "courseware" / "old-content.zip"
+    stale.parent.mkdir(parents=True)
+    stale.write_bytes(b"old")
+    out = vocareum.build(release(repo), "manual", tmp_path)
+    assert sorted(p.name for p in out.iterdir()) == COURSEWARE_FILES
+
+
+def test_an_api_build_writes_the_zip_the_deploy_sends(repo, tmp_path):
+    out = vocareum.build(release(repo), "api", tmp_path)
+    assert out == tmp_path / "api" / "courseware.zip"
+    courseware = zipfile.ZipFile(out)
+    assert sorted(courseware.namelist()) == [f"courseware/{name}" for name in COURSEWARE_FILES]
+    assert courseware.read("courseware/databricks-workshop-patient-journey-content.zip") == release(repo)
+
+
+def test_an_unknown_upload_is_refused(repo, tmp_path):
+    with pytest.raises(vocareum.CoursewareError, match="manual, api"):
+        vocareum.build(release(repo), "email", tmp_path)
 
 
 def test_the_release_strips_the_courseware_and_its_script():

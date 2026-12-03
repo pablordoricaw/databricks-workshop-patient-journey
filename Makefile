@@ -30,7 +30,7 @@ PREV_TAG = $(shell $(RGIT) describe --tags --abbrev=0 --match 'v*' $(if $(findst
 # Set to the expected GitHub login to publish without the interactive prompt.
 PUBLISH_AS ?=
 
-.PHONY: help test skeleton vocareum-zip vocareum-deploy check-version check-release-dir promote verify release-commit notes publish
+.PHONY: help test skeleton vocareum-build vocareum-deploy check-version check-release-dir promote verify release-commit notes publish
 
 help:
 	@echo "Release targets (run from the $(INTEGRATION_BRANCH) checkout), releasing $(TAG) into $(RELEASE_DIR):"
@@ -41,7 +41,8 @@ help:
 	@echo "  make publish         confirm the gh account, push $(RELEASE_BRANCH), tag $(TAG), publish the GitHub release"
 	@echo "  make test            run the offline test suite in this checkout"
 	@echo "  make skeleton        regenerate the lab files from solutions/ (each exercise becomes its hint and stub), and the facilitator guide's solutions"
-	@echo "  make vocareum-zip    build the content ZIP of the newest stable release on origin (RELEASE=<tag> for another)"
+	@echo "  make vocareum-build  build the Vocareum courseware of the newest stable release on origin (RELEASE=<tag> for another):"
+	@echo "                       for a manual upload (default, UPLOAD=manual) or for the API upload (UPLOAD=api)"
 	@echo "  make vocareum-deploy upload the Vocareum courseware and part settings (needs VOCAREUM_PAT; DRY_RUN=1 sends nothing)"
 	@echo ""
 	@echo "Release sequence (see CONTRIBUTING.md):"
@@ -49,10 +50,10 @@ help:
 	@echo "  1. make promote                    then review the staged diff (git diff --cached) in the $(RELEASE_BRANCH) worktree"
 	@echo "  2. make release-commit"
 	@echo "  3. make publish                    (or make publish PUBLISH_AS=<github-login> without a terminal)"
-	@echo "  4. make vocareum-zip               optional: inspect the content ZIP in build/vocareum/"
-	@echo "  5. make vocareum-deploy DRY_RUN=1  check what the deploy would send"
-	@echo "  6. make vocareum-deploy            upload to Vocareum (needs VOCAREUM_PAT)"
-	@echo "  Steps 4-6 package the newest stable release on origin; add RELEASE=<tag> for another, such as a release candidate."
+	@echo "  4. make vocareum-build             build the courseware for a manual upload, in build/vocareum/manual/courseware/"
+	@echo "  5. Upload those three files into /voc/private/courseware/ in Vocareum (see vocareum/README.md)"
+	@echo "     Or through the API instead: make vocareum-deploy DRY_RUN=1, then make vocareum-deploy (needs VOCAREUM_PAT)"
+	@echo "  Steps 4-5 package the newest stable release on origin; add RELEASE=<tag> for another, such as a release candidate."
 
 test:
 	./scripts/test.sh
@@ -61,8 +62,10 @@ skeleton:
 	python3 scripts/skeleton.py
 
 # The Vocareum courseware (vocareum/, see vocareum/README.md). The ZIPs go to build/vocareum/.
-vocareum-zip:
-	python3 scripts/vocareum.py zip $(if $(RELEASE),--tag $(RELEASE)) --maintainer-only "$(MAINTAINER_ONLY)"
+# UPLOAD=manual (the default) or UPLOAD=api: see vocareum/README.md.
+UPLOAD ?= manual
+vocareum-build:
+	python3 scripts/vocareum.py build --upload $(UPLOAD) $(if $(RELEASE),--tag $(RELEASE)) --maintainer-only "$(MAINTAINER_ONLY)"
 
 vocareum-deploy:
 	python3 scripts/vocareum.py deploy $(if $(RELEASE),--tag $(RELEASE)) --maintainer-only "$(MAINTAINER_ONLY)" $(if $(DRY_RUN),--dry-run)

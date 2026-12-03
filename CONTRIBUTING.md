@@ -92,12 +92,13 @@ In the lab notebook, a stub in the pipeline or job definition doesn't have to ru
 The Vocareum delivery's courseware lives in `vocareum/` on `dev` only: `config.json`, the `manifest.mf` template, and `part.json` (the course, assignment and part every delivery uses, and the part's settings). [vocareum/README.md](https://github.com/pablordoricaw/databricks-workshop-patient-journey/blob/dev/vocareum/README.md) has the prerequisites and explains how a deploy works. Build and upload it from the `dev` checkout:
 
 ```bash
-make vocareum-zip                 # the content ZIP of the newest stable release on origin, in build/vocareum/
-make vocareum-deploy DRY_RUN=1    # show what a deploy would send; needs no token
-make vocareum-deploy               # upload; needs VOCAREUM_PAT in the environment
+make vocareum-build                # the courseware for a manual upload, in build/vocareum/manual/courseware/
+make vocareum-build UPLOAD=api     # the courseware ZIP the API upload sends, in build/vocareum/api/
+make vocareum-deploy DRY_RUN=1     # show what a deploy would send; needs no token
+make vocareum-deploy               # upload through the API; needs VOCAREUM_PAT in the environment
 ```
 
-Both package a release tag, never a branch, so release first. Pass `RELEASE=<tag>` to package another tag, such as a release candidate. A deploy updates the part's settings, then uploads the courseware with a fresh manifest GUID, replacing what was there.
+They all package a release tag, never a branch, so release first. Pass `RELEASE=<tag>` to package another tag, such as a release candidate. Upload the manual build's three files into `/voc/private/courseware/` in Vocareum: so far, that is the upload that works. A deploy updates the part's settings, then uploads the courseware through the API with a fresh manifest GUID, replacing what was there, but Vocareum has left that upload pending without landing it.
 
 ## Agent-Assisted Development
 
