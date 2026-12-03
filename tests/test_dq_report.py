@@ -19,7 +19,7 @@ def flow(name, status="COMPLETED", out=100, dropped=0, secs=12):
 
 
 def test_failure_rate_counts_dropped_rows_against_all_rows_seen():
-    # 8 dropped of 23,461 seen (23,453 written), the valid_gender drop in the sample data
+    # 8 dropped of 23,461 seen (23,453 written), the valid_gender drop in the data
     assert r.failure_rate_pct(23_453, 8) == 0.03
     assert r.failure_rate_pct(95, 5) == 5.0
     assert r.failure_rate_pct(0, 0) == 0.0

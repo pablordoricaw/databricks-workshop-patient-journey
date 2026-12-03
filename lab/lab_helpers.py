@@ -4,7 +4,7 @@
 # Everything a participant creates (the lab objects) starts with their user prefix: their full email
 # made safe for object names (jane.doe@acme.com -> jane_doe_acme_com), so participants never collide,
 # even in a shared lab catalog. The pipeline and job use the files in the participant's lab folder
-# where they are: nothing is copied except the sample data, into the participant's landing volume.
+# where they are: only the data moves, landed from the lab folder in the participant's landing volume.
 #
 # All calls run as the signed-in participant, through the REST API (stable across SDK versions).
 
@@ -40,7 +40,7 @@ CHECKED_TABLES = (
 )
 STREAMING_LAYERS = ("bronze", "silver")
 
-# What the completed pipeline gives on the sample data. tests/test_data_contract.py checks these against
+# What the completed pipeline gives on the data. tests/test_data_contract.py checks these against
 # scripts/expected_counts.py, which computes them from the files in data/.
 EXPECTED_COUNTS = {
     "before_change_batch": {
@@ -55,7 +55,7 @@ EXPECTED_COUNTS = {
     },
 }
 
-_FILES_HINT = ("does raw_csv read every file in its folder of the landing volume, and has the job run since the files were copied "
+_FILES_HINT = ("does raw_csv read every file in its folder of the landing volume, and has the job run since the files landed "
                "(Step 4, and Step 13 for the change batch)?")
 _SCD2_HINT = "is the AUTO CDC flow from patients_silver declared, keyed by patient_id, sequenced by file_time and stored as SCD Type 2?"
 _SUMMARY_HINT = ("does it keep only the active conditions of living patients, and count each patient once per condition and "
@@ -439,14 +439,14 @@ class Lab:
         self.log("Created: " + (", ".join(created) if created else "nothing new (already there)"))
         return [(layer, f"{self.catalog}.{n[layer]}", f"{self.host}/explore/data/{self.catalog}/{n[layer]}") for layer in LAYERS]
 
-    # -- step 4: sample data -------------------------------------------------------------------
-    def copy_sample_data(self, include_delta=False, landing=None):
-        """Copy the sample data from the lab folder into your landing volume; the change batch only on request."""
+    # -- step 4: land the data ------------------------------------------------------------------
+    def land_data(self, include_delta=False, landing=None):
+        """Land the data from the lab folder in your landing volume; the change batch only on request."""
         n = self._need_start()
         source = f"{self.lab_folder}/data"
         landing = landing or n["landing"]
         pairs = [("patients_delta", "patients")] if include_delta else [("patients", "patients"), ("conditions", "conditions")]
-        copied = skipped = 0
+        landed = skipped = 0
         for src_sub, dst_sub in pairs:
             src, dst = f"{source}/{src_sub}", f"{landing}/{dst_sub}"
             os.makedirs(dst, exist_ok=True)
@@ -460,9 +460,9 @@ class Lab:
                 # copyfile, not copy2: the copy must get the time it landed. The patient history is ordered by each
                 # file's modification time, so the change batch has to be later than the base files.
                 shutil.copyfile(f"{src}/{name}", target)
-                copied += 1
-        self.log(f"{copied} file(s) copied, {skipped} already there -> {landing}")
-        return {"copied": copied, "skipped": skipped}
+                landed += 1
+        self.log(f"{landed} file(s) landed, {skipped} already there -> {landing}")
+        return {"landed": landed, "skipped": skipped}
 
     def _object_id(self, path):
         return self.api("GET", "/api/2.0/workspace/get-status", query={"path": path}).get("object_id")
@@ -650,7 +650,7 @@ class Lab:
         return f"{self.host}/editor/notebooks/{oid}" if oid else None
 
     def load_change_batch(self, landing=None):
-        return self.copy_sample_data(include_delta=True, landing=landing)
+        return self.land_data(include_delta=True, landing=landing)
 
     def patient_history(self):
         scd2 = self.t("silver", "patients_scd2")

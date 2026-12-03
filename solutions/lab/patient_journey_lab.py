@@ -78,13 +78,13 @@ displayHTML(Lab.links_html({f"{layer}: {name}": url for layer, name, url in stor
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## Step 4 · Copy the sample data into your volume
-# MAGIC Copies 8 patient files and 8 condition files (gzip CSV) from the `data` folder of your lab folder into
+# MAGIC ## Step 4 · Land the data in your volume
+# MAGIC Lands 8 patient files and 8 condition files (gzip CSV) from the `data` folder of your lab folder in
 # MAGIC your landing volume. Takes about a minute.
 
 # COMMAND ----------
 
-lab.copy_sample_data()
+lab.land_data()
 display(dbutils.fs.ls(f"{lab.n['landing']}/patients"))
 
 # COMMAND ----------

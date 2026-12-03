@@ -7,7 +7,7 @@
 
 A hands-on workshop where you build a **Lakeflow Spark Declarative Pipeline** that tracks the patient journey, **entirely in the Databricks Workspace UI with no local setup**. Patient and condition files land in a Unity Catalog volume and flow through bronze, silver and gold, with data quality expectations and SCD Type 2 patient history. A job then publishes a data quality report after every run.
 
-The sample data is [Synthea](https://synthetichealth.github.io/synthea/) synthetic EHR data (Massachusetts): 23,461 patients and 1.22 M conditions. No real patient information is involved.
+The data is [Synthea](https://synthetichealth.github.io/synthea/) synthetic EHR data (Massachusetts): 23,461 patients and 1.22 M conditions. No real patient information is involved.
 
 ## Workshop Dataflow
 
@@ -42,7 +42,7 @@ You start with the data files in your **landing volume**. The pipeline reads the
 
 Every participant builds the same pipeline and job:
 
-1. **Set up** your schemas and landing volume in a catalog you can use, and copy the sample data into it.
+1. **Set up** your schemas and landing volume in a catalog you can use, and land the data in it.
 2. **Define the pipeline and the job** in the lab notebook. The lab checks each definition and creates it.
 3. **Bronze**: ingest the raw CSV files with Auto Loader into streaming tables.
 4. **Silver**: type and validate the data with expectations, and keep the patient history (SCD Type 2) with AUTO CDC.
@@ -58,7 +58,7 @@ The lab has three parts and four checkpoints. The step-by-step guide is [docs/LA
 
 ```
 Part 1 · The lab notebook (lab/patient_journey_lab)
-  Steps 1-4     Load the helpers, see your names, create your schemas and volume, copy the data
+  Steps 1-4     Load the helpers, see your names, create your schemas and volume, land the data
   Steps 5-6     Define your pipeline and your job                              Checkpoint 1
 Part 2 · The pipeline editor
   Step 7        01_bronze.py: given, run it                                    Checkpoint 2
@@ -100,7 +100,7 @@ The pipeline `<prefix>_patient_journey_pipeline` runs the Python in `src/pipelin
 
 The pipeline and job carry the tags `lab=patient-journey-lab` and `user_prefix=<prefix>`. The last step of the lab notebook deletes exactly your lab objects (your job, pipeline, schemas and reports folder) and keeps your lab folder.
 
-Data quality rules: `valid_patient_id`, `valid_gender` and `valid_condition_description` drop rows; `valid_birthdate`, `valid_lifespan` and `valid_start_date` only record. The sample data has 8 patients with `Male`/`Female` instead of `M`/`F`, so the first report shows 8 rows dropped by `valid_gender`.
+Data quality rules: `valid_patient_id`, `valid_gender` and `valid_condition_description` drop rows; `valid_birthdate`, `valid_lifespan` and `valid_start_date` only record. The data has 8 patients with `Male`/`Female` instead of `M`/`F`, so the first report shows 8 rows dropped by `valid_gender`.
 
 ### Repository layout
 
@@ -108,13 +108,13 @@ Data quality rules: `valid_patient_id`, `valid_gender` and `valid_condition_desc
 databricks-workshop-patient-journey/
 ├── lab/
 │   ├── patient_journey_lab.py       The lab notebook you run, with the pipeline and job definitions to fill in
-│   └── lab_helpers.py               Helpers it loads with %run: names, schemas, sample data, definition checks, lab.check(), cleanup
+│   └── lab_helpers.py               Helpers it loads with %run: names, schemas, landing the data, definition checks, lab.check(), cleanup
 ├── src/
 │   ├── pipeline/
 │   │   ├── transformations/         01_bronze.py, 02_silver.py, 03_gold.py (pyspark.pipelines), with exercises to fill in
 │   │   └── explorations/            Ad-hoc event log queries (SQL notebook)
 │   └── notebooks/                   The data_quality_report notebook and dq_report.py (SQL, HTML, Markdown)
-├── data/                            Sample data, gzip CSV (patients, conditions, patients_delta)
+├── data/                            The data, gzip CSV (patients, conditions, patients_delta)
 ├── docs/
 │   └── LAB_GUIDE.md                 The step-by-step lab guide
 ├── scripts/                         Offline tests (test.sh) and the expected row counts (expected_counts.py)

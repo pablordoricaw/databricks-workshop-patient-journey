@@ -30,7 +30,7 @@ A delivery in a workspace of the participant's own or their organization's. The 
 _Avoid_: Fork delivery, GitHub delivery, self-paced delivery
 
 **Lab files**:
-The single set of files every participant gets, whatever the delivery: the lab notebooks, helpers, pipeline code and sample data. It is what the `main` branch holds.
+The single set of files every participant gets, whatever the delivery: the lab notebooks, helpers, pipeline code and data. It is what the `main` branch holds.
 _Avoid_: Participant tree, courseware
 
 **Lab folder**:
@@ -56,8 +56,9 @@ _Avoid_: Lab name, city name
 **Lab objects**:
 Everything a participant creates during the lab: their schemas, landing volume, pipeline, job and data quality report. Cleaning up removes exactly these.
 
-**Sample data**:
-The synthetic (Synthea) patient and condition files shipped in the lab files.
+**Data**:
+The synthetic (Synthea) patient and condition files shipped in the lab files. Each participant lands them in their landing volume before the pipeline's first run.
+_Avoid_: Sample data
 
 **Landing volume**:
 The participant's volume that the pipeline reads source files from.
@@ -87,7 +88,7 @@ The completed code for the exercises. Only maintainers and facilitators have it;
 _Avoid_: Answer key, reference implementation
 
 **Layer check**:
-`lab.check()`: compares each layer's row counts with those of the completed pipeline on the sample data, then checks the exercises a count can't see (silver's expectations in the latest update, and the patient history's start times against the patient files' arrival times). It names each layer's first problem, with a hint. Participants and facilitators use it to tell that a layer is done before a checkpoint.
+`lab.check()`: compares each layer's row counts with those of the completed pipeline on the data, then checks the exercises a count can't see (silver's expectations in the latest update, and the patient history's start times against the patient files' arrival times). It names each layer's first problem, with a hint. Participants and facilitators use it to tell that a layer is done before a checkpoint.
 _Avoid_: Validation, test
 
 **Checkpoint**:

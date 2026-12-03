@@ -2,7 +2,7 @@
 
 In this lab you build a complete data pipeline on Databricks, from raw files to a data quality report. You need nothing but a browser: no installs, no admin rights. Everything runs on **serverless** compute.
 
-The sample data is [Synthea](https://synthetichealth.github.io/synthea/) synthetic EHR data (Massachusetts): 23,461 patients and 1.22 M conditions. No real patient information is involved.
+The data is [Synthea](https://synthetichealth.github.io/synthea/) synthetic EHR data (Massachusetts): 23,461 patients and 1.22 M conditions. No real patient information is involved.
 
 ## Workshop Dataflow
 
@@ -27,7 +27,7 @@ flowchart LR
   - [Step 1 · Load the lab helpers](#step-1--load-the-lab-helpers)
   - [Step 2 · See your names](#step-2--see-your-names)
   - [Step 3 · Create your schemas and landing volume](#step-3--create-your-schemas-and-landing-volume)
-  - [Step 4 · Copy the sample data](#step-4--copy-the-sample-data)
+  - [Step 4 · Land the data](#step-4--land-the-data)
   - [Step 5 · Define your pipeline](#step-5--define-your-pipeline)
   - [Step 6 · Define your job](#step-6--define-your-job)
   - [Part 1 recap](#part-1-recap)
@@ -135,11 +135,11 @@ Run the cell under **Step 3**.
 
 **Expected output:** _Created:_ followed by your five schemas and your landing volume, and five links. Click one link: it opens **Catalog Explorer** on your schema.
 
-### Step 4 · Copy the sample data
+### Step 4 · Land the data
 
 Run the cell under **Step 4**. It takes about a minute.
 
-**Expected output:** _16 file(s) copied, 0 already there_, followed by a table listing 8 patient files.
+**Expected output:** _16 file(s) landed, 0 already there_, followed by a table listing 8 patient files.
 
 ### Step 5 · Define your pipeline
 
@@ -167,7 +167,7 @@ Run the cell. Like Step 5, it checks your definition first.
 
 ### Part 1 recap
 
-You created your schemas and landing volume, copied the sample data into it, and defined your pipeline and job. Your pipeline's silver and gold code isn't finished yet: in Part 2 you complete it in the pipeline editor, one layer at a time, and build each layer's tables.
+You created your schemas and landing volume, landed the data in it, and defined your pipeline and job. Your pipeline's silver and gold code isn't finished yet: in Part 2 you complete it in the pipeline editor, one layer at a time, and build each layer's tables.
 
 ## Part 2 · Write the pipeline, in the pipeline editor
 
