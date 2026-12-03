@@ -75,6 +75,30 @@ Tag only the release commit on `main`.
 
 Preserve the participant-ready state on `main`: none of the `MAINTAINER_ONLY` paths may be present, and every `RELEASE_REQUIRED` path must remain. Abort and report any conflict that cannot be resolved safely. Never merge `main` back into `dev`; make fixes on a feature branch based on `dev`, integrate them into `dev`, and promote again.
 
+## Exercises and the Skeleton
+
+The solutions in `solutions/` are the only hand-written copy of the code participants write. The lab files at the same path without the `solutions/` prefix (for example `src/pipeline/transformations/01_bronze.py`, or the lab notebook `lab/patient_journey_lab.py` with its pipeline and job definitions) are the skeleton, generated from them, with each exercise left as a hint and a stub. Don't edit the skeleton by hand. Edit the solution, then run `make skeleton`. The docstring of [scripts/skeleton.py](https://github.com/pablordoricaw/databricks-workshop-patient-journey/blob/dev/scripts/skeleton.py) explains how to mark an exercise. Like `solutions/`, it exists only on `dev`.
+
+`make skeleton` also fills in the solution under each checkpoint of the facilitator guide (`docs/facilitators/FACILITATOR_GUIDE.md`, on `dev` only), so the guide always shows the current solutions.
+
+The offline tests fail if the committed skeleton or the facilitator guide is out of date, if a solution with an exercise has no checkpoint in the guide, if a generated file doesn't parse or declares different tables than its solution, or if an exercise marker ships on `main`.
+
+A stub must keep the whole pipeline running: later layers read the stubbed tables, so it still has to produce every column the code downstream selects. `lab.check()` compares each table's row count with `EXPECTED_COUNTS` in `lab/lab_helpers.py`, which a test checks against `scripts/expected_counts.py`. If you change the sample data or a rule that changes a count, update both. Prefer a stub whose row count differs from the solution's, so `lab.check()` can tell that the exercise isn't done yet.
+
+In the lab notebook, a stub in the pipeline or job definition doesn't have to run: `lab.create_pipeline()` and `lab.create_job()` check the definition (`pipeline_problems` and `job_problems` in `lab/lab_helpers.py`) and say what to fix. They check only what the lab relies on, so keep the checks in line with the solution's definitions: `tests/test_definitions.py` runs the solution's cells and checks that they create the pipeline and job the lab expects.
+
+## Vocareum Courseware
+
+The Vocareum delivery's courseware lives in `docs/facilitators/vocareum/` on `dev` only: `config.json`, the `manifest.mf` template, and `part.json` (the course, assignment and part every delivery uses, and the part's settings). Build and upload it from the `dev` checkout:
+
+```bash
+make vocareum-zip                 # the content ZIP of the newest stable release on origin, in build/vocareum/
+make vocareum-deploy DRY_RUN=1    # show what a deploy would send; needs no token
+make vocareum-deploy               # upload; needs VOCAREUM_PAT in the environment
+```
+
+Both package a release tag, never a branch, so release first. Pass `RELEASE=<tag>` to package another tag, such as a release candidate. A deploy updates the part's settings, then uploads the courseware with a fresh manifest GUID, replacing what was there.
+
 ## Agent-Assisted Development
 
-Coding agents follow this document like any other contributor, plus the agent-specific instructions in [AGENTS.md](https://github.com/pablordoricaw/databricks-workshop-patient-journey/blob/dev/AGENTS.md) (issue tracker, triage labels, and domain docs). `AGENTS.md`, `CLAUDE.md`, and `docs/agents/` exist only on `dev`, like the other `MAINTAINER_ONLY` paths; they are stripped from `main` at release.
+Coding agents follow this document like any other contributor, plus the agent-specific instructions in [AGENTS.md](https://github.com/pablordoricaw/databricks-workshop-patient-journey/blob/dev/AGENTS.md) (issue tracker, triage labels, and domain docs). `AGENTS.md`, `CLAUDE.md`, `docs/agents/`, and the domain docs (`CONTEXT.md`, `docs/adr/`) exist only on `dev`, like the other `MAINTAINER_ONLY` paths, including the facilitator material in `docs/facilitators/` and the solutions in `solutions/`; they are stripped from `main` at release.

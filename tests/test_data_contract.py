@@ -22,7 +22,7 @@ def header(folder):
         return [c.strip('"') for c in fh.readline().strip().split(",")]
 
 
-def test_files_carry_every_column_the_sql_reads():
+def test_files_carry_every_column_the_pipeline_reads():
     for folder in ("patients", "patients_delta"):
         assert {"Id", "BIRTHDATE", "DEATHDATE", "FIRST", "LAST", "CITY", "STATE", "GENDER"} <= set(header(folder))
     assert {"START", "STOP", "PATIENT", "ENCOUNTER", "CODE", "DESCRIPTION"} <= set(header("conditions"))
@@ -50,7 +50,7 @@ def test_every_birthdate_parses_with_the_new_rule(counts):
 
 def test_base_patient_files_use_iso_dates_only():
     # patients-00007 was restored from the source repository history (the copy there had been
-    # re-saved with M/d/yy dates and truncated numbers); see docs/ANALYSIS.md
+    # re-saved with M/d/yy dates and truncated numbers).
     for r in ec.read_rows("patients"):
         assert ec.original_cast(r["BIRTHDATE"]) is not None, r["Id"]
         assert not r["DEATHDATE"] or ec.original_cast(r["DEATHDATE"]) is not None, r["Id"]
@@ -93,3 +93,10 @@ def test_delta_batch_updates_existing_patients_only():
     base = {r["Id"] for r in ec.read_rows("patients")}
     delta = ec.read_rows("patients_delta")
     assert len(delta) == 4 and all(r["Id"] in base for r in delta)
+
+
+def test_the_counts_lab_check_expects_are_the_ones_the_sample_data_gives(counts):
+    # lab_helpers can't read 1.2 million rows in the notebook each time, so it keeps them as a constant.
+    import lab_helpers as lh
+
+    assert lh.EXPECTED_COUNTS == ec.lab_check_counts(counts)

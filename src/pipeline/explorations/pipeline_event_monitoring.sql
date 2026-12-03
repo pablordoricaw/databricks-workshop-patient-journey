@@ -18,24 +18,35 @@ SELECT * FROM IDENTIFIER(:event_log_table) ORDER BY timestamp DESC LIMIT 10
 -- COMMAND ----------
 
 -- Rows written and rows dropped by expectations, per table, for the latest update.
--- Failure rate = dropped / (written + dropped).
+-- Same rules as the data quality report (src/notebooks/dq_report.py):
+-- written = output rows + upserted rows (the AUTO CDC flow behind patients_scd2 reports only upserts),
+-- failure rate = dropped / (written + dropped).
 WITH latest_update AS (
   SELECT origin.update_id AS update_id
   FROM IDENTIFIER(:event_log_table)
   WHERE event_type = 'create_update'
   ORDER BY timestamp DESC
   LIMIT 1
+),
+per_table AS (
+  SELECT
+    SPLIT_PART(origin.flow_name, '.', -1) AS table_name,
+    SUM(COALESCE(TRY_CAST(details:flow_progress.metrics.num_output_rows AS BIGINT), 0)) AS output_records,
+    SUM(COALESCE(TRY_CAST(details:flow_progress.metrics.num_upserted_rows AS BIGINT), 0)) AS upserted_records,
+    SUM(COALESCE(TRY_CAST(details:flow_progress.data_quality.dropped_records AS BIGINT), 0)) AS dropped_records
+  FROM IDENTIFIER(:event_log_table)
+  WHERE event_type = 'flow_progress'
+    AND origin.update_id IN (SELECT update_id FROM latest_update)
+    AND origin.flow_name IS NOT NULL
+    AND origin.flow_name != 'pipelines.flowTimeMetrics.missingFlowName'
+  GROUP BY ALL
 )
 SELECT
-  SPLIT_PART(e.origin.flow_name, '.', -1) AS table_name,
-  SUM(e.details:flow_progress.metrics.num_output_rows::long) AS output_records,
-  SUM(e.details:flow_progress.data_quality.dropped_records::long) AS dropped_records,
-  SUM(e.details:flow_progress.data_quality.dropped_records::long)
-    / NULLIF(SUM(e.details:flow_progress.metrics.num_output_rows::long)
-             + SUM(COALESCE(e.details:flow_progress.data_quality.dropped_records::long, 0)), 0) AS failure_rate
-FROM IDENTIFIER(:event_log_table) e
-WHERE e.event_type = 'flow_progress'
-  AND e.origin.update_id IN (SELECT update_id FROM latest_update)
-  AND e.details:flow_progress.metrics.num_output_rows IS NOT NULL
-GROUP BY ALL
-ORDER BY dropped_records DESC
+  table_name,
+  output_records,
+  upserted_records,
+  output_records + upserted_records AS written_records,
+  dropped_records,
+  dropped_records / NULLIF(output_records + upserted_records + dropped_records, 0) AS failure_rate
+FROM per_table
+ORDER BY dropped_records DESC, table_name

@@ -1,6 +1,6 @@
 """Expected pipeline results, computed in plain Python from the files in data/.
 
-Mirrors the rules in src/pipeline/transformations/*.sql so a live run can be checked against
+Mirrors the rules of the completed pipeline (src/pipeline/transformations/*.py with every exercise filled in) so a live run can be checked against
 known numbers, and so the offline tests can pin the data contract:
 
     python3 scripts/expected_counts.py            # prints the expected counts as JSON
@@ -85,6 +85,9 @@ def compute(today: date | None = None) -> dict:
     city = {p["Id"]: p["CITY"] for p in kept}
     for desc, pid in summary_keys:
         by_city[(desc, city[pid])] += 1
+    # After the change batch, the current record of each moved patient has their new city.
+    city_after = {**city, **{p["Id"]: p["CITY"] for p in delta}}
+    summary_groups_after = {(desc, city_after[pid]) for desc, pid in summary_keys}
     categories = Counter(
         (SEMANTIC_TAG.search(c["DESCRIPTION"]).group(1) if SEMANTIC_TAG.search(c["DESCRIPTION"]) else None)
         for c in conditions
@@ -118,12 +121,38 @@ def compute(today: date | None = None) -> dict:
             "patients_scd2_rows": len(kept) + len(delta),
             "patients_scd2_current": len(kept),
             "patients_scd2_closed": len(delta),
+            "patients_conditions": len(gold_rows),  # one row per condition of each current patient, as before
+            "active_conditions_summary_rows": len(summary_groups_after),
         },
         "original_code": {
             # gold.active_conditions_summary compared the STRING is_active with TRUE: never matched
             "active_conditions_summary_rows": 0,
             # deceased patients whose open-ended conditions it would have counted as active
             "deceased_counted_as_active": len({c["PATIENT"] for c in active if c["PATIENT"] in kept_ids} - living),
+        },
+    }
+
+
+def lab_check_counts(counts: dict) -> dict:
+    """The row count of each table lab.check() checks, before and after the change batch (lab_helpers.EXPECTED_COUNTS)."""
+    before = {
+        **counts["bronze"],
+        "patients_silver": counts["silver"]["patients_silver"],
+        "conditions_silver": counts["silver"]["conditions_silver"],
+        "patients_scd2": counts["silver"]["patients_silver"],
+        "patients_conditions": counts["gold"]["patients_conditions"],
+        "active_conditions_summary": counts["gold"]["active_conditions_summary_rows"],
+    }
+    after = counts["after_load_delta"]
+    return {
+        "before_change_batch": before,
+        "after_change_batch": {
+            **before,
+            "patients_bronze": after["patients_bronze"],
+            "patients_silver": after["patients_silver"],
+            "patients_scd2": after["patients_scd2_rows"],
+            "patients_conditions": after["patients_conditions"],
+            "active_conditions_summary": after["active_conditions_summary_rows"],
         },
     }
 
