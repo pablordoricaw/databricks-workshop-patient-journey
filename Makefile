@@ -76,8 +76,11 @@ check-release-dir:
 
 promote: check-release-dir check-version
 	@[ -z "$$($(RGIT) status --porcelain)" ] || { echo "$(RELEASE_DIR) has uncommitted changes."; exit 1; }
-	$(RGIT) merge --no-ff --no-commit $(INTEGRATION_BRANCH)
+	@# Maintainer-only paths changed on dev conflict with their deletion on main (modify/delete);
+	@# the strip below resolves those, so only a merge that didn't start at all is fatal here.
+	$(RGIT) merge --no-ff --no-commit $(INTEGRATION_BRANCH) || $(RGIT) rev-parse -q --verify MERGE_HEAD >/dev/null
 	$(RGIT) rm -rf -q --ignore-unmatch -- $(MAINTAINER_ONLY)
+	@conflicts="$$($(RGIT) diff --name-only --diff-filter=U)"; [ -z "$$conflicts" ] || { echo "Unresolved conflicts outside the maintainer-only paths:"; echo "$$conflicts"; echo "Resolve them in $(RELEASE_DIR), then run: make verify && (cd $(RELEASE_DIR) && ./scripts/test.sh)"; exit 1; }
 	$(MAKE) verify
 	cd "$(RELEASE_DIR)" && ./scripts/test.sh
 	@echo "Review the staged diff (git -C $(RELEASE_DIR) diff --cached), then run: make release-commit"
