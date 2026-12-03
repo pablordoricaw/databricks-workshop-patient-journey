@@ -111,6 +111,10 @@ class FakeUC:
                         raise ApiError("RESOURCE_DOES_NOT_EXIST", f"Job {body['job_id']} does not exist")
                     del uc.jobs[body["job_id"]]
                     return {}
+                if path == "/api/2.0/workspace/get-status" and query["path"].endswith(".md"):
+                    if query["path"] not in uc.folders:
+                        raise ApiError("RESOURCE_DOES_NOT_EXIST", f"Path ({query['path']}) doesn't exist.")
+                    return {"object_id": 99}
                 if path == "/api/2.0/workspace/delete":
                     gone = {f for f in uc.folders if f == body["path"] or f.startswith(body["path"] + "/")}
                     if not gone:
@@ -154,15 +158,23 @@ def test_every_lab_object_name_starts_with_the_user_prefix():
     ]
     assert n["pipeline"] == "jane_doe_acme_com_patient_journey_pipeline"
     assert n["job"] == "jane_doe_acme_com_patient_journey_job"
-    assert n["report_notebook"] == "jane_doe_acme_com_data_quality_report"
     assert n["landing"] == "/Volumes/workshop/jane_doe_acme_com_patient_journey_raw/landing"
     assert n["event_log_table"].startswith("workshop.jane_doe_acme_com_patient_journey_logs.")
 
 
-def test_the_report_notebook_is_published_outside_the_lab_folder():
+def test_the_markdown_report_is_written_to_out_reports_in_the_lab_folder():
     n = lh.names_for("jane_doe_acme_com", "jane.doe@acme.com", "workshop", LAB_FOLDER.format(me="jane.doe@acme.com"))
-    assert n["reports_folder"] == "/Workspace/Users/jane.doe@acme.com/jane_doe_acme_com_patient_journey_reports"
-    assert not (n["reports_folder"] + "/").startswith(n["lab_folder"] + "/")
+    assert n["reports_folder"] == f"{n['lab_folder']}/out/reports"
+    assert n["report_markdown"] == f"{n['lab_folder']}/out/reports/DATA_QUALITY_REPORT.md"
+
+
+def test_the_markdown_report_link_names_the_file_once_the_job_has_written_it():
+    uc = FakeUC()
+    lab = lab_for(uc, "a@lab.example")
+    lab.start()
+    assert lab.report_markdown_link() is None
+    uc.folders.add(lab.n["report_markdown"])
+    assert lab.report_markdown_link() == f"https://ws.example/#workspace{lab.n['report_markdown']}"
 
 
 def test_start_names_everything_after_the_signed_in_participant():
@@ -283,9 +295,8 @@ def test_the_report_gets_only_parameters_its_notebook_declares():
     lab.start()
     params = lab.report_parameters()
     widgets = set(re.findall(r'dbutils\.widgets\.text\("(\w+)"', (ROOT / "lab/data_quality_report/data_quality_report.py").read_text()))
-    assert set(params) <= widgets and "report_name" in params
-    assert params["report_name"] == lab.n["report_notebook"]
-    assert params["report_notebook_dir"] == lab.n["reports_folder"]
+    assert set(params) <= widgets and "report_markdown_path" in params
+    assert params["report_markdown_path"] == lab.n["report_markdown"]
     assert params["event_log_table"] == lab.n["event_log_table"]
 
 

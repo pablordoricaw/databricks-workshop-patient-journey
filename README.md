@@ -96,9 +96,9 @@ The pipeline `<prefix>_patient_journey_pipeline` runs the Python in `lab/pipelin
 1. `patient_journey_tracking_pipeline` runs the pipeline update (serverless).
 2. `data_quality_report` (runs even when the update fails) reads the event log and produces the report (rows written and dropped per table, results per expectation, recommendations) twice:
    - `reports/latest.html` in the landing volume (styled HTML, plus one file per update);
-   - your report notebook `<prefix>_data_quality_report` in the folder `<prefix>_patient_journey_reports` of your home folder: the same report as Markdown cells, so anyone you share it with reads it without running anything. It is overwritten on every run, links to the job run, and ends with a cell that loads the styled HTML from the volume.
+   - `out/reports/DATA_QUALITY_REPORT.md` in your lab folder: the same report as a Markdown file, which the workspace shows formatted, so anyone you share it with reads it without running anything. It is overwritten on every run, links to the job run, and ends with the path of the styled HTML in the volume.
 
-The pipeline and job carry the tags `lab=patient-journey-lab` and `user_prefix=<prefix>`. The last step of the lab notebook deletes exactly your lab objects (your job, pipeline, schemas and reports folder) and keeps your lab folder.
+The pipeline and job carry the tags `lab=patient-journey-lab` and `user_prefix=<prefix>`. The last step of the lab notebook deletes exactly your lab objects (your job, pipeline, schemas and the reports in `out/reports`) and keeps the rest of your lab folder.
 
 Data quality rules: `valid_patient_id`, `valid_gender` and `valid_condition_description` drop rows; `valid_birthdate`, `valid_lifespan` and `valid_start_date` only record. The data has 8 patients with `Male`/`Female` instead of `M`/`F`, so the first report shows 8 rows dropped by `valid_gender`.
 
@@ -113,6 +113,7 @@ databricks-workshop-patient-journey/
 │   │   ├── transformations/         01_bronze.py, 02_silver.py, 03_gold.py (pyspark.pipelines), with exercises to fill in
 │   │   └── explorations/            Ad-hoc event log queries (SQL notebook)
 │   └── data_quality_report/         The data_quality_report notebook and dq_report.py (SQL, HTML, Markdown)
+├── out/reports/                     DATA_QUALITY_REPORT.md, written by your job (not in the repository, Git ignores out/)
 ├── data/                            The data, gzip CSV (patients, conditions, patients_delta)
 ├── docs/
 │   └── LAB_GUIDE.md                 The step-by-step lab guide

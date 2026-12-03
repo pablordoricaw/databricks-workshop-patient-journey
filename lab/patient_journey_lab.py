@@ -224,14 +224,15 @@ display(spark.sql(f"""
 
 # MAGIC %md
 # MAGIC ## Step 12 · Read your data quality report
-# MAGIC The job wrote the report twice: as an HTML file in your volume (shown below) and as a notebook in
-# MAGIC `<user prefix>_patient_journey_reports` in your home folder (link below). Once your `valid_gender` rule drops rows, expect
+# MAGIC The job wrote the report twice: as an HTML file in your volume (shown below) and as a Markdown file,
+# MAGIC `out/reports/DATA_QUALITY_REPORT.md` in your lab folder (link below). Once your `valid_gender` rule drops rows, expect
 # MAGIC **8 dropped rows** on `patients_silver`: those patients have gender `Male`/`Female` instead of `M`/`F`.
 
 # COMMAND ----------
 
 displayHTML(lab.report_html())
-displayHTML(Lab.links_html({"Your report notebook": lab.report_notebook_link() or "(not published yet)"}))
+report_link = lab.report_markdown_link()
+displayHTML(Lab.links_html({"Your data quality report (Markdown)": report_link}) if report_link else "<p>No Markdown report yet: run the job first (Step 10).</p>")
 
 # COMMAND ----------
 
@@ -251,8 +252,9 @@ display(lab.patient_history())
 
 # MAGIC %md
 # MAGIC ## Step 14 · (Optional) Clean up
-# MAGIC Only when your facilitator asks. Deletes **your** job, pipeline, tables, schemas and report folder, and
-# MAGIC nobody else's. Your lab folder stays. Change `I_AM_SURE` to `True`, then run the cell. Running it again is safe.
+# MAGIC Only when your facilitator asks. Deletes **your** job, pipeline, tables, schemas and the reports in `out/reports`,
+# MAGIC and nobody else's. The rest of your lab folder stays. Change `I_AM_SURE` to `True`, then run the cell. Running it
+# MAGIC again is safe.
 
 # COMMAND ----------
 

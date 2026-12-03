@@ -247,6 +247,7 @@ def pipeline_problems(pipeline: dict, n: dict) -> list:
 
 
 REPORT_NOTEBOOK = "lab/data_quality_report/data_quality_report"  # in the lab folder
+REPORT_MARKDOWN = "DATA_QUALITY_REPORT.md"  # the job writes it to out/reports in the lab folder
 
 
 def report_parameters(n: dict) -> dict:
@@ -255,8 +256,7 @@ def report_parameters(n: dict) -> dict:
         "catalog": n["catalog"],
         "event_log_table": n["event_log_table"],
         "report_dir": f"{n['landing']}/reports",
-        "report_notebook_dir": n["reports_folder"],
-        "report_name": n["report_notebook"],
+        "report_markdown_path": n["report_markdown"],
         "job_id": "{{job.id}}",
         "run_id": "{{job.run_id}}",
     }
@@ -344,12 +344,12 @@ def names_for(prefix: str, me: str, catalog: str, lab_folder: str) -> dict:
         "prefix": prefix,
         "catalog": catalog,
         "lab_folder": lab_folder,
-        "reports_folder": f"/Workspace/Users/{me}/{base}_reports",
-        "report_notebook": f"{prefix}_data_quality_report",
+        "reports_folder": f"{lab_folder}/out/reports",
         "pipeline": f"{base}_pipeline",
         "job": f"{base}_job",
         "event_log_name": "event_log_patient_journey",
     }
+    n["report_markdown"] = f"{n['reports_folder']}/{REPORT_MARKDOWN}"
     for layer in LAYERS:
         n[layer] = f"{base}_{layer}"
     n["landing"] = f"/Volumes/{catalog}/{n['raw']}/landing"
@@ -400,7 +400,7 @@ class Lab:
                 ("Lab folder", n["lab_folder"]),
                 ("Pipeline", n["pipeline"]),
                 ("Job", n["job"]),
-                ("Report notebook", f"{n['reports_folder']}/{n['report_notebook']}"),
+                ("Data quality report", n["report_markdown"]),
             ]
         )
         return (
@@ -644,10 +644,17 @@ class Lab:
         with open(path, encoding="utf-8") as fh:
             return fh.read()
 
-    def report_notebook_link(self):
+    def report_markdown_link(self):
+        """A link to the Markdown copy of your report, or None before the job has written it. The link names the
+        path, not the object id, so it still works after the job writes the file again."""
         n = self._need_start()
-        oid = self._object_id(f"{n['reports_folder']}/{n['report_notebook']}")
-        return f"{self.host}/editor/notebooks/{oid}" if oid else None
+        try:
+            written = self._object_id(n["report_markdown"])
+        except Exception as err:  # noqa: BLE001
+            if not is_not_found(err):
+                raise
+            written = None
+        return f"{self.host}/#workspace{n['report_markdown']}" if written else None
 
     def load_change_batch(self, landing=None):
         return self.land_data(include_delta=True, landing=landing)
@@ -719,7 +726,7 @@ class Lab:
 
     def cleanup(self, confirm=False):
         """Delete exactly your lab objects: your jobs and pipelines, your schemas (with their tables and landing
-        volume, if you own them) and your reports folder. Never your lab folder. Safe to run again."""
+        volume, if you own them) and the reports in out/reports. The rest of your lab folder stays. Safe to run again."""
         n = self._need_start()
         if not confirm:
             self.log("Nothing deleted. Set I_AM_SURE = True in this cell and run it again to delete your lab.")

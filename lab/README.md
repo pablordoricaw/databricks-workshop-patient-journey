@@ -23,6 +23,7 @@ lab/
 - **`pipeline/explorations/`** holds a SQL notebook of ad-hoc queries over your pipeline's event log. The pipeline
   doesn't run it: open it when you want to look at the event log yourself.
 - **`data_quality_report/`** holds the notebook that your job's second task runs after the pipeline. It reads the
-  event log and publishes your report notebook in your home folder. `dq_report.py` holds its SQL and HTML.
+  event log and writes your report to `out/reports/DATA_QUALITY_REPORT.md` in your lab folder. `dq_report.py` holds
+  its SQL, HTML and Markdown.
 
 The data you land in Step 4 is in [`data/`](../data), next to this folder.

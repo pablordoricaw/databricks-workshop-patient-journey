@@ -94,7 +94,7 @@ In this part you create your own schemas, landing volume, pipeline and job. The 
 │ Task 1 · patient_journey_tracking_pipeline │   run_if: ALL_DONE  │ Task 2 · data_quality_report   │
 │ pipeline task: runs your pipeline,         │────────────────────▶│ notebook task: reads the       │
 │ bronze → silver → gold                     │   (even if the      │ pipeline's event log and       │
-│                                            │  pipeline failed)   │ refreshes your report notebook │
+│                                            │  pipeline failed)   │ writes your Markdown report    │
 └────────────────────────────────────────────┘                     └────────────────────────────────┘
 ```
 
@@ -112,7 +112,7 @@ You define the pipeline in Step 5 and the job in Step 6. In Part 2 you write the
 > | Your landing volume (source files) | jane_doe_acme_com_patient_journey_raw.landing                                                                      |
 > | Your pipeline                      | jane_doe_acme_com_patient_journey_pipeline                                                                         |
 > | Your job                           | jane_doe_acme_com_patient_journey_job                                                                              |
-> | Your report notebook               | jane_doe_acme_com_data_quality_report, in the folder jane_doe_acme_com_patient_journey_reports of your home folder |
+> | Your Markdown report               | out/reports/DATA_QUALITY_REPORT.md, in your lab folder                                                             |
 
 ### Step 1 · Load the lab helpers
 
@@ -247,7 +247,7 @@ Run the cell under **Step 12**. The report appears in the notebook. It lists eve
 
 **Look for:** once your _valid_gender_ rule drops rows, _patients_silver_ dropped **8 rows** (0.03%). Those 8 patients have gender **Male** or **Female** instead of **M** or **F**, so the **valid_gender** rule removed them. Every other rule shows 0 failures.
 
-The cell also links to **Your report notebook**. It is the same report as a notebook: anyone you share it with can read it without running anything. The job refreshes it on every run.
+The cell also links to **Your data quality report (Markdown)**, the file `out/reports/DATA_QUALITY_REPORT.md` in your lab folder. It is the same report as Markdown, shown formatted: anyone you share it with can read it without running anything. The job writes it again on every run.
 
 ### Explore in the Databricks UI
 
@@ -264,7 +264,7 @@ Four patients have moved to a new city. Run the cell under **Step 13**. It copie
 
 ### Step 14 · Clean up (only when your facilitator asks)
 
-In the cell under **Step 14**, change `I_AM_SURE = False` to `I_AM_SURE = True`, then run it. It deletes **your** job, pipeline, schemas (with their tables and landing volume) and reports folder, and nobody else's. Your lab folder stays.
+In the cell under **Step 14**, change `I_AM_SURE = False` to `I_AM_SURE = True`, then run it. It deletes **your** job, pipeline, schemas (with their tables and landing volume) and the reports in `out/reports`, and nobody else's. The rest of your lab folder stays.
 
 ### Part 3 recap
 
