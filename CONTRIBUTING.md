@@ -85,6 +85,18 @@ A stub must keep the whole pipeline running: later layers read the stubbed table
 
 In the lab notebook, a stub in the pipeline or job definition doesn't have to run: `lab.create_pipeline()` and `lab.create_job()` check the definition (`pipeline_problems` and `job_problems` in `lab/lab_helpers.py`) and say what to fix. They check only what the lab relies on, so keep the checks in line with the solution's definitions: `tests/test_definitions.py` runs the solution's cells and checks that they create the pipeline and job the lab expects.
 
+## Vocareum Courseware
+
+The Vocareum delivery's courseware lives in `docs/facilitators/vocareum/` on `dev` only: `config.json`, the `manifest.mf` template, and `part.json` (the course, assignment and part every delivery uses, and the part's settings). Build and upload it from the `dev` checkout:
+
+```bash
+make vocareum-zip                 # the content ZIP of the newest stable release on origin, in build/vocareum/
+make vocareum-deploy DRY_RUN=1    # show what a deploy would send; needs no token
+make vocareum-deploy               # upload; needs VOCAREUM_PAT in the environment
+```
+
+Both package a release tag, never a branch, so release first. Pass `RELEASE=<tag>` to package another tag, such as a release candidate. A deploy updates the part's settings, then uploads the courseware with a fresh manifest GUID, replacing what was there.
+
 ## Agent-Assisted Development
 
 Coding agents follow this document like any other contributor, plus the agent-specific instructions in [AGENTS.md](https://github.com/pablordoricaw/databricks-workshop-patient-journey/blob/dev/AGENTS.md) (issue tracker, triage labels, and domain docs). `AGENTS.md`, `CLAUDE.md`, `docs/agents/`, and the domain docs (`CONTEXT.md`, `docs/adr/`) exist only on `dev`, like the other `MAINTAINER_ONLY` paths, including the facilitator material in `docs/facilitators/` and the solutions in `solutions/`; they are stripped from `main` at release.

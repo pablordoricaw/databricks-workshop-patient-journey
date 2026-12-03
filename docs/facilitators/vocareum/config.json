@@ -1,0 +1,10 @@
+{
+  "content": {
+    "src": "databricks-workshop-patient-journey-content.zip",
+    "entry": "lab/patient_journey_lab",
+    "folder": "databricks-workshop-patient-journey"
+  },
+  "user_config": {
+    "catalog": "USERNAME"
+  }
+}

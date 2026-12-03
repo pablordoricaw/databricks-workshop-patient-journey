@@ -9,7 +9,7 @@ INTEGRATION_BRANCH := dev
 RELEASE_BRANCH := main
 
 # Paths that exist on `dev` but must not ship on `main`.
-MAINTAINER_ONLY := AGENTS.md CLAUDE.md CONTEXT.md docs/agents docs/adr docs/facilitators solutions scripts/skeleton.py tests/test_skeleton.py tests/test_pipeline.py tests/test_definitions.py Makefile .version
+MAINTAINER_ONLY := AGENTS.md CLAUDE.md CONTEXT.md docs/agents docs/adr docs/facilitators solutions scripts/skeleton.py scripts/vocareum.py tests/test_skeleton.py tests/test_pipeline.py tests/test_definitions.py tests/test_vocareum.py Makefile .version
 # Participant-facing paths that must still exist on `main` after the strip.
 RELEASE_REQUIRED := README.md docs/LAB_GUIDE.md lab src/pipeline/transformations
 
@@ -30,7 +30,7 @@ PREV_TAG = $(shell $(RGIT) describe --tags --abbrev=0 --match 'v*' $(if $(findst
 # Set to the expected GitHub login to publish without the interactive prompt.
 PUBLISH_AS ?=
 
-.PHONY: help test skeleton check-version check-release-dir promote verify release-commit notes publish
+.PHONY: help test skeleton vocareum-zip vocareum-deploy check-version check-release-dir promote verify release-commit notes publish
 
 help:
 	@echo "Release targets (run from the $(INTEGRATION_BRANCH) checkout), releasing $(TAG) into $(RELEASE_DIR):"
@@ -41,12 +41,21 @@ help:
 	@echo "  make publish         confirm the gh account, push $(RELEASE_BRANCH), tag $(TAG), publish the GitHub release"
 	@echo "  make test            run the offline test suite in this checkout"
 	@echo "  make skeleton        regenerate the lab files from solutions/ (each exercise becomes its hint and stub)"
+	@echo "  make vocareum-zip    build the content ZIP of the newest stable release on origin (RELEASE=<tag> for another)"
+	@echo "  make vocareum-deploy upload the Vocareum courseware and part settings (needs VOCAREUM_PAT; DRY_RUN=1 sends nothing)"
 
 test:
 	./scripts/test.sh
 
 skeleton:
 	python3 scripts/skeleton.py
+
+# The Vocareum courseware (docs/facilitators/vocareum). The ZIPs go to build/vocareum/.
+vocareum-zip:
+	python3 scripts/vocareum.py zip $(if $(RELEASE),--tag $(RELEASE)) --maintainer-only "$(MAINTAINER_ONLY)"
+
+vocareum-deploy:
+	python3 scripts/vocareum.py deploy $(if $(RELEASE),--tag $(RELEASE)) --maintainer-only "$(MAINTAINER_ONLY)" $(if $(DRY_RUN),--dry-run)
 
 check-version:
 	@[[ "$(VERSION)" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$$ ]] || { echo ".version committed on $(INTEGRATION_BRANCH) must hold a Semantic Version such as 1.2.3 or 1.2.0-rc.1, got '$(VERSION)'"; exit 1; }

@@ -1,0 +1,10 @@
+{
+  "course": "242943",
+  "assignment": "6082582",
+  "part": "6082583",
+  "settings": {
+    "databricks_maxusers": "100",
+    "session_length": "180",
+    "endlab": "terminate"
+  }
+}

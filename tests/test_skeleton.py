@@ -7,7 +7,7 @@ import pytest
 
 import pipeline_code as pc
 import skeleton
-from conftest import ROOT
+from conftest import ROOT, makefile_list
 
 
 def test_an_exercise_becomes_its_hint_and_its_uncommented_stub():
@@ -140,11 +140,6 @@ def test_each_generated_pipeline_file_still_plans_the_same_tables_as_its_solutio
 
 
 # The release: the solutions and everything that reads them stay on dev.
-
-
-def makefile_list(name):
-    line = next(l for l in (ROOT / "Makefile").read_text().splitlines() if l.startswith(f"{name} :="))
-    return line.split(":=", 1)[1].split()
 
 
 def test_the_release_strips_the_solutions_and_everything_that_reads_them():
