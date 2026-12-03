@@ -9,7 +9,7 @@ A hands-on workshop where you build a **Lakeflow Spark Declarative Pipeline** th
 
 The sample data is [Synthea](https://synthetichealth.github.io/synthea/) synthetic EHR data (Massachusetts): 23,461 patients and 1.22 M conditions. No real patient information is involved.
 
-## Workshop Architecture
+## Workshop Dataflow
 
 ```mermaid
 flowchart LR
