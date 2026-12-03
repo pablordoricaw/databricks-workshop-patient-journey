@@ -28,7 +28,7 @@ Then **test one clone and one setup run** as a participant: fork and create the 
 
 ### Vocareum delivery
 
-Vocareum provisions the workspace and gives each participant their own catalog, and the lab files arrive in the content ZIP. Every delivery uses the same course, assignment and part (`docs/facilitators/vocareum/part.json`).
+Vocareum provisions the workspace and gives each participant their own catalog, and the lab files arrive in the content ZIP. Every delivery uses the same course, assignment and part (`vocareum/part.json`).
 
 1. **Deploy the courseware** of the release, from the `dev` checkout (CONTRIBUTING.md, "Vocareum Courseware"):
 

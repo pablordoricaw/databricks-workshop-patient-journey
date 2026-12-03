@@ -9,7 +9,7 @@ INTEGRATION_BRANCH := dev
 RELEASE_BRANCH := main
 
 # Paths that exist on `dev` but must not ship on `main`.
-MAINTAINER_ONLY := AGENTS.md CLAUDE.md CONTEXT.md docs/agents docs/adr docs/facilitators solutions scripts/skeleton.py scripts/vocareum.py tests/test_skeleton.py tests/test_pipeline.py tests/test_definitions.py tests/test_vocareum.py Makefile .version
+MAINTAINER_ONLY := AGENTS.md CLAUDE.md CONTEXT.md docs/agents docs/adr docs/facilitators vocareum solutions scripts/skeleton.py scripts/vocareum.py tests/test_skeleton.py tests/test_pipeline.py tests/test_definitions.py tests/test_vocareum.py Makefile .version
 # Participant-facing paths that must still exist on `main` after the strip.
 RELEASE_REQUIRED := README.md docs/LAB_GUIDE.md lab src/pipeline/transformations
 
@@ -50,7 +50,7 @@ test:
 skeleton:
 	python3 scripts/skeleton.py
 
-# The Vocareum courseware (docs/facilitators/vocareum). The ZIPs go to build/vocareum/.
+# The Vocareum courseware (vocareum/, see vocareum/README.md). The ZIPs go to build/vocareum/.
 vocareum-zip:
 	python3 scripts/vocareum.py zip $(if $(RELEASE),--tag $(RELEASE)) --maintainer-only "$(MAINTAINER_ONLY)"
 

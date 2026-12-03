@@ -4,7 +4,7 @@
     make vocareum-deploy DRY_RUN=1     show what a deploy would send, without the token
     make vocareum-deploy               upload the courseware and the part settings (needs $VOCAREUM_PAT)
 
-Every delivery uses the same course, assignment and part (docs/facilitators/vocareum/part.json). The courseware
+Every delivery uses the same course, assignment and part (vocareum/part.json). The courseware
 is config.json, manifest.mf (a fresh GUID on every deploy) and the content ZIP: the files of one release tag,
 under the lab folder's name. A tag that holds a maintainer-only path is refused, so dev never ships by mistake.
 
@@ -27,7 +27,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-COURSEWARE = ROOT / "docs" / "facilitators" / "vocareum"
+COURSEWARE = ROOT / "vocareum"
 CONFIG = json.loads((COURSEWARE / "config.json").read_text())
 LAB_FOLDER = CONFIG["content"]["folder"]  # the content ZIP's root folder
 CONTENT_ZIP = CONFIG["content"]["src"]  # the content ZIP's name in the courseware

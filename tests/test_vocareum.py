@@ -189,5 +189,5 @@ def test_the_entry_notebook_ships_in_the_lab_files():
 
 def test_the_release_strips_the_courseware_and_its_script():
     stripped = makefile_list("MAINTAINER_ONLY")
-    for path in ["docs/facilitators", "scripts/vocareum.py", "tests/test_vocareum.py"]:
+    for path in ["docs/facilitators", "vocareum", "scripts/vocareum.py", "tests/test_vocareum.py"]:
         assert path in stripped, f"{path} would ship on main"

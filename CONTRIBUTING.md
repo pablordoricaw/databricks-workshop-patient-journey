@@ -89,7 +89,7 @@ In the lab notebook, a stub in the pipeline or job definition doesn't have to ru
 
 ## Vocareum Courseware
 
-The Vocareum delivery's courseware lives in `docs/facilitators/vocareum/` on `dev` only: `config.json`, the `manifest.mf` template, and `part.json` (the course, assignment and part every delivery uses, and the part's settings). Build and upload it from the `dev` checkout:
+The Vocareum delivery's courseware lives in `vocareum/` on `dev` only: `config.json`, the `manifest.mf` template, and `part.json` (the course, assignment and part every delivery uses, and the part's settings). [vocareum/README.md](https://github.com/pablordoricaw/databricks-workshop-patient-journey/blob/dev/vocareum/README.md) has the prerequisites and explains how a deploy works. Build and upload it from the `dev` checkout:
 
 ```bash
 make vocareum-zip                 # the content ZIP of the newest stable release on origin, in build/vocareum/
@@ -101,4 +101,4 @@ Both package a release tag, never a branch, so release first. Pass `RELEASE=<tag
 
 ## Agent-Assisted Development
 
-Coding agents follow this document like any other contributor, plus the agent-specific instructions in [AGENTS.md](https://github.com/pablordoricaw/databricks-workshop-patient-journey/blob/dev/AGENTS.md) (issue tracker, triage labels, and domain docs). `AGENTS.md`, `CLAUDE.md`, `docs/agents/`, and the domain docs (`CONTEXT.md`, `docs/adr/`) exist only on `dev`, like the other `MAINTAINER_ONLY` paths, including the facilitator material in `docs/facilitators/` and the solutions in `solutions/`; they are stripped from `main` at release.
+Coding agents follow this document like any other contributor, plus the agent-specific instructions in [AGENTS.md](https://github.com/pablordoricaw/databricks-workshop-patient-journey/blob/dev/AGENTS.md) (issue tracker, triage labels, and domain docs). `AGENTS.md`, `CLAUDE.md`, `docs/agents/`, and the domain docs (`CONTEXT.md`, `docs/adr/`) exist only on `dev`, like the other `MAINTAINER_ONLY` paths, including the facilitator material in `docs/facilitators/`, the Vocareum courseware in `vocareum/`, and the solutions in `solutions/`; they are stripped from `main` at release.
