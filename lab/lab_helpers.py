@@ -56,7 +56,7 @@ EXPECTED_COUNTS = {
 }
 
 _FILES_HINT = ("does raw_csv read every file in its folder of the landing volume, and has the job run since the files were copied "
-               "(Step 4, and Step 9 for the change batch)?")
+               "(Step 4, and Step 13 for the change batch)?")
 _SCD2_HINT = "is the AUTO CDC flow from patients_silver declared, keyed by patient_id, sequenced by file_time and stored as SCD Type 2?"
 _SUMMARY_HINT = ("does it keep only the active conditions of living patients, and count each patient once per condition and "
                  "city?")
@@ -185,6 +185,113 @@ def check_layers(counts: dict, change_batch_loaded: bool, *, expectations: dict,
         else:
             lines.append(f"{layer}: OK")
     return lines
+
+
+# -- Steps 5 and 6: the checks of your pipeline and job definitions ----------------------------------
+# Only what the lab relies on is checked: other settings are yours to add.
+
+# Each value the pipeline code reads with spark.conf.get: (its name in lab.n, what it is).
+PIPELINE_CONFIGURATION = {
+    "landing_path": ("landing", "your landing volume"),
+    "bronze_schema": ("bronze", "your bronze schema"),
+    "silver_schema": ("silver", "your silver schema"),
+    "gold_schema": ("gold", "your gold schema"),
+}
+_KEEP_TAGS = "keep lab_tags(lab.n[\"prefix\"]): the cleanup finds your {} by them"
+
+
+def _has_tags(definition: dict, n: dict) -> bool:
+    tags = definition.get("tags")
+    return isinstance(tags, dict) and all(tags.get(k) == v for k, v in lab_tags(n["prefix"]).items())
+
+
+def pipeline_problems(pipeline: dict, n: dict) -> list:
+    """What to fix in your pipeline definition (Step 5), one line each; none if the lab can use it. n: lab.n."""
+    if not isinstance(pipeline, dict):
+        return ["pipeline isn't a definition: write it as a dict, {\"name\": ..., ...}"]
+    folder = f"{n['lab_folder']}/{PIPELINE_CODE}"
+    problems = []
+
+    def want(field, value, fix):
+        if pipeline.get(field) != value:
+            problems.append(f"{field} is {pipeline.get(field)}: {fix}")
+
+    want("name", n["pipeline"], "use lab.n[\"pipeline\"], the name the lab finds your pipeline by")
+    want("catalog", n["catalog"], "use your lab catalog (lab.catalog)")
+    want("schema", n["bronze"], "use your bronze schema (lab.n[\"bronze\"])")
+    want("serverless", True, "set it to True: the lab runs on serverless compute")
+    if pipeline.get("continuous"):
+        problems.append(f"continuous is {pipeline['continuous']}: set it to False, so each run of your job starts an update "
+                        "that stops when it's done")
+    want("root_path", f"{n['lab_folder']}/src/pipeline", "keep it as given: the src/pipeline folder of your lab folder")
+    libraries = pipeline.get("libraries")
+    if not libraries:
+        problems.append("libraries is empty: point the pipeline at your transformations folder, with a glob that includes "
+                        "every file in it")
+    elif {"glob": {"include": f"{folder}/**"}} not in libraries:
+        problems.append(f"libraries doesn't include every file in your transformations folder ({folder}): use one glob "
+                        "whose include ends in /**")
+    configuration = pipeline.get("configuration") if isinstance(pipeline.get("configuration"), dict) else {}
+    for key, (name, what) in PIPELINE_CONFIGURATION.items():
+        fix = f"set it to {what} (lab.n[\"{name}\"])"
+        if key not in configuration:
+            problems.append(f"configuration has no {key}: {fix}")
+        elif configuration[key] != n[name]:
+            problems.append(f"configuration's {key} is {configuration[key]}: {fix}")
+    if pipeline.get("event_log") != {"catalog": n["catalog"], "schema": n["logs"], "name": n["event_log_name"]}:
+        problems.append(f"event_log is not your event log ({n['event_log_table']}): keep it as given, the report and "
+                        "lab.check() read it")
+    if not _has_tags(pipeline, n):
+        problems.append("tags don't have your lab tags: " + _KEEP_TAGS.format("pipeline"))
+    return problems
+
+
+REPORT_NOTEBOOK = "src/notebooks/data_quality_report"  # in the lab folder
+
+
+def report_parameters(n: dict) -> dict:
+    """The data quality report's parameters: your event log, and where to write the report. n: lab.n."""
+    return {
+        "catalog": n["catalog"],
+        "event_log_table": n["event_log_table"],
+        "report_dir": f"{n['landing']}/reports",
+        "report_notebook_dir": n["reports_folder"],
+        "report_name": n["report_notebook"],
+        "job_id": "{{job.id}}",
+        "run_id": "{{job.run_id}}",
+    }
+
+
+def job_problems(job: dict, n: dict, pipeline_id: str) -> list:
+    """What to fix in your job definition (Step 6), one line each; none if the lab can use it. n: lab.n; pipeline_id:
+    your pipeline's."""
+    if not isinstance(job, dict):
+        return ["job isn't a definition: write it as a dict, {\"name\": ..., ...}"]
+    problems = []
+    if job.get("name") != n["job"]:
+        problems.append(f"name is {job.get('name')}: use lab.n[\"job\"], the name the lab finds your job by")
+    if not _has_tags(job, n):
+        problems.append("tags don't have your lab tags: " + _KEEP_TAGS.format("job"))
+    tasks = [t for t in job.get("tasks") or [] if isinstance(t, dict)]
+    runs_pipeline = [t for t in tasks if (t.get("pipeline_task") or {}).get("pipeline_id") == pipeline_id]
+    if not runs_pipeline:
+        problems.append("no task runs your pipeline: add one with a pipeline_task for your pipeline_id")
+    reports = [t for t in tasks if (t.get("notebook_task") or {}).get("notebook_path") == f"{n['lab_folder']}/{REPORT_NOTEBOOK}"]
+    if not reports:
+        problems.append("no task runs the data quality report: keep the data_quality_report task as given")
+        return problems
+    report, name = reports[0], reports[0].get("task_key")
+    if runs_pipeline:
+        after = runs_pipeline[0].get("task_key")
+        if {"task_key": after} not in (report.get("depends_on") or []):
+            problems.append(f"{name} doesn't run after {after}: add {after} to its depends_on")
+    if report.get("run_if") != "ALL_DONE":
+        problems.append(f"{name}'s run_if is {report.get('run_if')}: set it so the report runs when the tasks it depends on "
+                        "are done, whatever their result (the report matters most when the pipeline failed)")
+    given = report["notebook_task"].get("base_parameters") or {}
+    if any(given.get(k) != v for k, v in report_parameters(n).items()):
+        problems.append(f"{name}'s base_parameters aren't the report's: keep them as given (lab.report_parameters())")
+    return problems
 
 
 def is_already_exists(err: Exception) -> bool:
@@ -360,60 +467,10 @@ class Lab:
     def _object_id(self, path):
         return self.api("GET", "/api/2.0/workspace/get-status", query={"path": path}).get("object_id")
 
-    # -- step 5: pipeline and job --------------------------------------------------------------
-    def pipeline_spec(self):
-        n = self._need_start()
-        return {
-            "name": n["pipeline"],
-            "catalog": self.catalog,
-            "schema": n["bronze"],
-            "serverless": True,
-            "channel": "CURRENT",
-            "continuous": False,
-            "development": False,
-            "root_path": f"{self.lab_folder}/src/pipeline",
-            # The pipeline code: the skeleton in the lab folder, which the participant completes.
-            "libraries": [{"glob": {"include": f"{self.lab_folder}/{PIPELINE_CODE}/**"}}],
-            "configuration": {
-                "landing_path": n["landing"],
-                "bronze_schema": n["bronze"],
-                "silver_schema": n["silver"],
-                "gold_schema": n["gold"],
-            },
-            "event_log": {"catalog": self.catalog, "schema": n["logs"], "name": n["event_log_name"]},
-            "tags": lab_tags(n["prefix"]),
-        }
-
-    def job_spec(self, pipeline_id):
-        n = self._need_start()
-        return {
-            "name": n["job"],
-            "max_concurrent_runs": 1,
-            "queue": {"enabled": True},
-            "performance_target": "PERFORMANCE_OPTIMIZED",
-            "tags": lab_tags(n["prefix"]),
-            "tasks": [
-                {"task_key": "patient_journey_tracking_pipeline", "pipeline_task": {"pipeline_id": pipeline_id}},
-                {
-                    "task_key": "data_quality_report",
-                    "depends_on": [{"task_key": "patient_journey_tracking_pipeline"}],
-                    "run_if": "ALL_DONE",
-                    "notebook_task": {
-                        "notebook_path": f"{self.lab_folder}/src/notebooks/data_quality_report",
-                        "source": "WORKSPACE",
-                        "base_parameters": {
-                            "catalog": self.catalog,
-                            "event_log_table": n["event_log_table"],
-                            "report_dir": f"{n['landing']}/reports",
-                            "report_notebook_dir": n["reports_folder"],
-                            "report_name": n["report_notebook"],
-                            "job_id": "{{job.id}}",
-                            "run_id": "{{job.run_id}}",
-                        },
-                    },
-                },
-            ],
-        }
+    # -- steps 5 and 6: your pipeline and job, from your definitions -------------------------------
+    def report_parameters(self):
+        """The data quality report's parameters: your event log, and where to write the report."""
+        return report_parameters(self._need_start())
 
     def find_pipeline(self):
         n = self._need_start()
@@ -427,16 +484,32 @@ class Lab:
         mine = [j for j in page.get("jobs", []) if j.get("creator_user_name") == self.me]
         return mine[0]["job_id"] if mine else None
 
-    def create_pipeline_and_job(self):
-        spec = self.pipeline_spec()
+    @staticmethod
+    def _reject_unless_ready(what, problems):
+        if problems:
+            raise LabError(f"Your {what} definition isn't ready yet. Fix this, then run the cell again:\n"
+                           + "\n".join(f"- {p}" for p in problems))
+
+    def create_pipeline(self, pipeline: dict):
+        """Create your pipeline from your definition (Step 5), or update it if it exists. Returns its id. Checks the
+        definition first, and changes nothing if the lab can't use it."""
+        self._reject_unless_ready("pipeline", pipeline_problems(pipeline, self._need_start()))
         pipeline_id = self.find_pipeline()
         if pipeline_id:
-            self.api("PUT", f"/api/2.0/pipelines/{pipeline_id}", body={**spec, "id": pipeline_id})
-            self.log(f"Pipeline updated: {spec['name']}")
+            self.api("PUT", f"/api/2.0/pipelines/{pipeline_id}", body={**pipeline, "id": pipeline_id})
+            self.log(f"Pipeline updated: {pipeline['name']}")
         else:
-            pipeline_id = self.api("POST", "/api/2.0/pipelines", body=spec)["pipeline_id"]
-            self.log(f"Pipeline created: {spec['name']}")
-        job = self.job_spec(pipeline_id)
+            pipeline_id = self.api("POST", "/api/2.0/pipelines", body=pipeline)["pipeline_id"]
+            self.log(f"Pipeline created: {pipeline['name']}")
+        return pipeline_id
+
+    def create_job(self, job: dict):
+        """Create your job from your definition (Step 6), or update it if it exists. Returns its id. Checks the
+        definition first, and changes nothing if the lab can't use it."""
+        pipeline_id = self.find_pipeline()
+        if not pipeline_id:
+            raise LabError("No pipeline yet: run the cell under Step 5 first, which creates it.")
+        self._reject_unless_ready("job", job_problems(job, self._need_start(), pipeline_id))
         job_id = self.find_job()
         if job_id:
             self.api("POST", "/api/2.2/jobs/reset", body={"job_id": job_id, "new_settings": job})
@@ -444,7 +517,7 @@ class Lab:
         else:
             job_id = self.api("POST", "/api/2.2/jobs/create", body=job)["job_id"]
             self.log(f"Job created: {job['name']}")
-        return {"pipeline_id": pipeline_id, "job_id": job_id, **self.links(pipeline_id, job_id)}
+        return job_id
 
     def links(self, pipeline_id=None, job_id=None):
         n = self._need_start()
@@ -467,13 +540,13 @@ class Lab:
             f"<li><a href='{html.escape(u)}' target='_blank'>{html.escape(k)}</a></li>" for k, u in links.items()
         ) + "</ul>"
 
-    # -- step 6: run the job -------------------------------------------------------------------
+    # -- step 10: run the job ------------------------------------------------------------------
     def run_job(self, full_refresh=False, poll_seconds=15, timeout_seconds=3600, sleep=time.sleep):
         """Run your job and wait for it. full_refresh=True rebuilds every table from all the files in your landing
         volume, which a fix to a streaming table (bronze, silver) needs to reach the rows it already has."""
         job_id = self.find_job()
         if not job_id:
-            raise LabError("No job yet: run the 'Create your pipeline and job' cell first.")
+            raise LabError("No job yet: run the cell under Step 6 first, which creates it.")
         body = {"job_id": job_id, **({"pipeline_params": {"full_refresh": True}} if full_refresh else {})}
         run_id = self.api("POST", "/api/2.2/jobs/run-now", body=body)["run_id"]
         url = f"{self.host}/jobs/{job_id}/runs/{run_id}"
@@ -507,7 +580,7 @@ class Lab:
             sleep(poll_seconds)
             waited += poll_seconds
 
-    # -- steps 7-9: results --------------------------------------------------------------------
+    # -- steps 11-13: results -------------------------------------------------------------------
     def layer_counts(self):
         sql = " UNION ALL ".join(
             f"SELECT '{layer}' AS layer, '{table}' AS table_name, COUNT(*) AS row_count FROM {self.t(layer, table)}"
@@ -530,7 +603,7 @@ class Lab:
         return self._unless_missing(lambda: self.spark.table(self.t(layer, table)).count(), None)
 
     def change_batch_loaded(self, landing=None):
-        """Whether the change batch (Step 9) is in your landing volume."""
+        """Whether the change batch (Step 13) is in your landing volume."""
         landing = landing or self._need_start()["landing"]
         names = [name for name in os.listdir(f"{self.lab_folder}/data/patients_delta") if name.endswith(".csv.gz")]
         return any(os.path.exists(f"{landing}/patients/{name}") for name in names)
@@ -567,7 +640,7 @@ class Lab:
         n = self._need_start()
         path = f"{n['landing']}/reports/latest.html"
         if not os.path.exists(path):
-            raise LabError("No report yet: run the job first (step 6).")
+            raise LabError("No report yet: run the job first (Step 10).")
         with open(path, encoding="utf-8") as fh:
             return fh.read()
 
@@ -589,7 +662,7 @@ class Lab:
                 ORDER BY patient_id, __START_AT"""
         )
 
-    # -- step 10: clean up ----------------------------------------------------------------------
+    # -- step 14: clean up ---------------------------------------------------------------------
     def _pages(self, path, key, query):
         query = dict(query)
         while True:

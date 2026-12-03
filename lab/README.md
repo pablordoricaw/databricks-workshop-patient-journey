@@ -3,7 +3,9 @@
 Participants are ordinary workspace users with a browser: no CLI, no admin rights. Each one opens
 the lab notebook `patient_journey_lab` in their own **lab folder** (the copy of this repository in
 their home folder) and runs it cell by cell. The cells load `lab_helpers` with `%run` and create the
-participant's schemas, landing volume, pipeline and job through the REST API, as the participant.
+participant's schemas and landing volume through the REST API, as the participant. The participant
+writes the pipeline and job definitions in the notebook; the helpers check them, then create the
+pipeline and job from them.
 The pipeline runs the Python files in the lab folder where they are; only the sample data is copied, into the
 participant's landing volume. The step-by-step participant guide is [docs/LAB_GUIDE.md](../docs/LAB_GUIDE.md).
 
@@ -36,11 +38,11 @@ tested end to end as a workspace admin, which doesn't prove the non-admin permis
 
 Workspace limits are far above 200 people: 1,000 concurrent pipeline updates, 2,000 concurrent job
 task runs. Jobs queue (`queue.enabled`) if a limit is hit. Serverless capacity is governed by the
-account's serverless quotas (DBU/hour); if many people start Step 6 at once, runs may wait a few
+account's serverless quotas (DBU/hour); if many people start Step 10 at once, runs may wait a few
 minutes. One run is about 2 minutes of pipeline time plus the report.
 
 ## Clean up
 
-Each participant can delete their own lab objects (notebook Step 10, `I_AM_SURE = True`): the
+Each participant can delete their own lab objects (notebook Step 14, `I_AM_SURE = True`): the
 pipelines and jobs that carry their tags and that they created, the schemas they own (with their
 tables and landing volume), and their reports folder. Their lab folder stays.

@@ -26,7 +26,10 @@ The lab runs from your **lab folder**, a copy of this repository in your workspa
   pipelines and jobs, and a catalog where you can create schemas (`USE CATALOG` and `CREATE SCHEMA`).
 
 Then open `lab/patient_journey_lab` in your lab folder, connect to **Serverless**, and run the cells
-top to bottom. The step-by-step guide is [docs/LAB_GUIDE.md](docs/LAB_GUIDE.md).
+top to bottom. The lab has three parts: in the notebook you set up and write your pipeline and job
+definitions; in the pipeline editor you write the pipeline code, bronze, silver, then gold; back in the
+notebook you run the job, check each layer, read the report and load a change batch. The
+step-by-step guide is [docs/LAB_GUIDE.md](docs/LAB_GUIDE.md).
 
 ## What you create
 
@@ -45,8 +48,10 @@ You own everything you create, and nobody else can see it unless you share it.
 └── <prefix>_patient_journey_logs     event_log_patient_journey               pipeline event log
 ```
 
-The pipeline `<prefix>_patient_journey_pipeline` runs the Python in `src/pipeline/transformations`
-of your lab folder, where it is. The job `<prefix>_patient_journey_job` has two tasks:
+You write the definitions of the pipeline and the job in the notebook; the helpers check them and
+create both. The pipeline `<prefix>_patient_journey_pipeline` runs the Python in
+`src/pipeline/transformations` of your lab folder, where it is. The job `<prefix>_patient_journey_job`
+has two tasks:
 
 1. `patient_journey_tracking_pipeline` runs the pipeline update (serverless).
 2. `data_quality_report` (runs even when the update fails) reads the event log and produces the
@@ -68,8 +73,8 @@ with `Male`/`Female` instead of `M`/`F`, so the first report shows 8 rows droppe
 ## Repository layout
 
 ```
-lab/patient_journey_lab.py               the lab notebook participants run
-lab/lab_helpers.py                       helpers it loads with %run: names, schemas, sample data, pipeline, job, cleanup
+lab/patient_journey_lab.py               the lab notebook participants run, with the pipeline and job definitions to fill in
+lab/lab_helpers.py                       helpers it loads with %run: names, schemas, sample data, definition checks, cleanup
 src/pipeline/transformations/            01 bronze, 02 silver, 03 gold (Python, pyspark.pipelines), with exercises to fill in
 src/pipeline/explorations/               ad-hoc event log queries (SQL notebook)
 src/notebooks/                           data_quality_report notebook + dq_report.py (SQL, HTML, Markdown)

@@ -66,7 +66,7 @@ def active_conditions_summary():
             age_on(F.current_date()).alias("age"),
         )
         # TODO: one row per condition and city, with patient_count (each patient once) and avg_patient_age (1 decimal)
-        .select(  # stand-ins with the right names and types, so Step 7 runs: replace them
+        .select(  # stand-ins with the right names and types, so Step 11 runs: replace them
             "condition_description",
             "condition_category",
             "city",

@@ -117,12 +117,18 @@ def test_make_skeleton_writes_each_solution_to_its_lab_path_and_a_second_run_cha
     assert skeleton.write(tmp_path) == []
 
 
-def test_every_lab_file_next_to_a_skeleton_file_comes_from_a_solution():
-    # A renamed or deleted solution must not leave its old skeleton file behind for the pipeline to pick up.
+def test_every_file_the_pipeline_runs_comes_from_a_solution():
+    # A renamed or deleted solution must not leave its old skeleton file behind for the pipeline to pick up. Other
+    # folders with skeleton files (lab/) also hold files written by hand.
     expected = set(skeleton.build(ROOT))
-    folders = {p.parent for p in expected}
-    lab = {p.relative_to(ROOT) for f in folders for p in (ROOT / f).iterdir() if p.is_file()}
-    assert lab - expected == set()
+    folder = pc.PIPELINE_DIR.relative_to(ROOT)
+    lab = {p.relative_to(ROOT) for p in pc.PIPELINE_DIR.iterdir() if p.is_file()}
+    assert lab - {p for p in expected if p.parent == folder} == set()
+
+
+@pytest.mark.parametrize("path", [p for p in skeleton.build(ROOT) if p.suffix == ".py"], ids=str)
+def test_every_generated_python_file_parses(path):
+    pc.parse(ROOT / path)  # raises SyntaxError if a stub isn't valid Python
 
 
 @pytest.mark.parametrize("solution", pc.pipeline_files(pc.SOLUTIONS_DIR), ids=lambda p: p.name)
@@ -143,7 +149,7 @@ def makefile_list(name):
 
 def test_the_release_strips_the_solutions_and_everything_that_reads_them():
     stripped = makefile_list("MAINTAINER_ONLY")
-    for path in ["solutions", "scripts/skeleton.py", "tests/test_skeleton.py", "tests/test_pipeline.py"]:
+    for path in ["solutions", "scripts/skeleton.py", "tests/test_skeleton.py", "tests/test_pipeline.py", "tests/test_definitions.py"]:
         assert path in stripped, f"{path} would ship on main"
     assert str(pc.PIPELINE_DIR.relative_to(ROOT)) in makefile_list("RELEASE_REQUIRED")
 

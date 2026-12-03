@@ -11,6 +11,7 @@ from conftest import ROOT
 
 sys.path.insert(0, str(ROOT / "lab"))
 import lab_helpers as lh  # noqa: E402
+import lab_notebook as nb  # noqa: E402
 import pipeline_code as pc  # noqa: E402
 
 
@@ -94,7 +95,9 @@ class FakeUC:
                         del uc.pipelines[pid]
                         return {}
                 if path == "/api/2.2/jobs/create":
-                    return {"job_id": uc.add_job(me, body["name"], body.get("tags"))}
+                    jid = uc.add_job(me, body["name"], body.get("tags"))
+                    uc.jobs[jid]["settings"] = body
+                    return {"job_id": jid}
                 if path == "/api/2.2/jobs/reset":
                     uc.jobs[body["job_id"]]["settings"] = body["new_settings"]
                     return {}
@@ -224,38 +227,66 @@ def test_the_change_batch_lands_later_than_the_base_files_even_when_its_source_f
     assert base < future * 10**9 and delta > base
 
 
-def test_pipeline_spec_matches_the_pipeline_code_and_is_namespaced():
-    uc = FakeUC()
-    lab = lab_for(uc, "a@lab.example")
-    n = lab.start()
-    spec = lab.pipeline_spec()
+def test_the_pipeline_definition_check_asks_for_every_value_the_pipeline_code_reads():
     assert ROOT / lh.PIPELINE_CODE == pc.PIPELINE_DIR
     files = pc.pipeline_files()
     assert files, "no pipeline files in the lab files"
-    used = set().union(*(pc.conf_keys(pc.parse(p)) for p in files))
-    assert used == set(spec["configuration"])
-    assert spec["name"] == n["pipeline"] and spec["serverless"] is True
-    assert spec["root_path"] == f"{n['lab_folder']}/src/pipeline"
-    assert spec["libraries"] == [{"glob": {"include": f"{n['lab_folder']}/{lh.PIPELINE_CODE}/**"}}]
-    assert all(v.startswith(n["prefix"]) or n["prefix"] in v for v in spec["configuration"].values())
-    assert spec["event_log"] == {"catalog": "workshop", "schema": n["logs"], "name": n["event_log_name"]}
-    assert spec["tags"]["lab"] == lh.LAB_MARKER
+    assert set().union(*(pc.conf_keys(pc.parse(p)) for p in files)) == set(lh.PIPELINE_CONFIGURATION)
+    n = lh.names_for("a_lab_example", "a@lab.example", "workshop", LAB_FOLDER.format(me="a@lab.example"))
+    assert all(n[name].startswith(n["prefix"]) or n["prefix"] in n[name] for name, _ in lh.PIPELINE_CONFIGURATION.values())
 
 
-def test_job_passes_only_parameters_the_report_notebook_declares():
+WRITES = {("POST", "/api/2.0/pipelines"), ("POST", "/api/2.2/jobs/create"), ("POST", "/api/2.2/jobs/reset")}
+
+
+def writes(uc):
+    return [(m, p) for _, m, p in uc.calls if (m, p) in WRITES or (m == "PUT" and p.startswith("/api/2.0/pipelines/"))]
+
+
+def test_the_skeletons_pipeline_definition_is_rejected_with_what_to_fix_and_creates_nothing():
     uc = FakeUC()
     lab = lab_for(uc, "a@lab.example")
     lab.start()
-    job = lab.job_spec("pid-1")
-    params = job["tasks"][1]["notebook_task"]["base_parameters"]
+    with pytest.raises(lh.LabError) as err:
+        nb.run_cell(nb.NOTEBOOK, "lab.create_pipeline(", nb.namespace(lab))
+    message = str(err.value)
+    assert message.startswith("Your pipeline definition isn't ready yet. Fix this, then run the cell again:\n")
+    assert "- libraries is empty: point the pipeline at your transformations folder" in message
+    assert "- configuration has no landing_path" in message and "- configuration has no gold_schema" in message
+    assert writes(uc) == [] and uc.pipelines == {}
+
+
+def test_the_skeletons_job_definition_is_rejected_with_what_to_fix_and_creates_nothing():
+    uc = FakeUC()
+    lab = lab_for(uc, "a@lab.example")
+    lab.start()
+    pid = uc.add_pipeline("a@lab.example", lab.n["pipeline"], lh.lab_tags(lab.n["prefix"]))
+    with pytest.raises(lh.LabError) as err:
+        nb.run_cell(nb.NOTEBOOK, "lab.create_job(", {**nb.namespace(lab), "pipeline_id": pid})
+    message = str(err.value)
+    assert message.startswith("Your job definition isn't ready yet.")
+    assert "- no task runs your pipeline" in message and "- data_quality_report's run_if is None" in message
+    assert writes(uc) == [] and uc.jobs == {}
+
+
+def test_a_job_needs_your_pipeline_first():
+    uc = FakeUC()
+    lab = lab_for(uc, "a@lab.example")
+    lab.start()
+    with pytest.raises(lh.LabError, match=r"No pipeline yet: run the cell under Step 5 first"):
+        lab.create_job({"name": lab.n["job"]})
+    assert writes(uc) == []
+
+
+def test_the_report_gets_only_parameters_its_notebook_declares():
+    lab = lab_for(FakeUC(), "a@lab.example")
+    lab.start()
+    params = lab.report_parameters()
     widgets = set(re.findall(r'dbutils\.widgets\.text\("(\w+)"', (ROOT / "src/notebooks/data_quality_report.py").read_text()))
     assert set(params) <= widgets and "report_name" in params
     assert params["report_name"] == lab.n["report_notebook"]
     assert params["report_notebook_dir"] == lab.n["reports_folder"]
-    assert job["tasks"][1]["notebook_task"]["notebook_path"] == f"{lab.n['lab_folder']}/src/notebooks/data_quality_report"
-    assert job["tags"]["lab"] == lh.LAB_MARKER
-    assert job["tasks"][0]["pipeline_task"]["pipeline_id"] == "pid-1"
-    assert job["tasks"][1]["run_if"] == "ALL_DONE" and job["queue"] == {"enabled": True}
+    assert params["event_log_table"] == lab.n["event_log_table"]
 
 
 def test_run_job_waits_and_reports_the_result():
@@ -344,7 +375,8 @@ def set_up_lab(uc, me):
     lab = lab_for(uc, me)
     lab.start()
     lab.create_storage()
-    lab.create_pipeline_and_job()
+    uc.add_pipeline(me, lab.n["pipeline"], lh.lab_tags(lab.n["prefix"]))
+    uc.add_job(me, lab.n["job"], lh.lab_tags(lab.n["prefix"]))
     uc.folders |= {lab.lab_folder, f"{lab.lab_folder}/lab", lab.n["reports_folder"]}
     return lab
 

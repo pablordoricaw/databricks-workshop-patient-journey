@@ -8,12 +8,24 @@
 # MAGIC
 # MAGIC The data is synthetic (Synthea): 23,461 patients and 1.2 million conditions. No real patient information.
 # MAGIC
+# MAGIC The lab has three parts:
+# MAGIC 1. **This notebook:** set up, then write your pipeline and job definitions (Steps 1 to 6).
+# MAGIC 2. **The pipeline editor:** write the pipeline code, bronze, then silver, then gold (Steps 7 to 9).
+# MAGIC 3. **This notebook again:** run the job, check your work, read the results and the report, and load a change
+# MAGIC    batch (Steps 10 to 14).
+# MAGIC
 # MAGIC **How to use this notebook**
 # MAGIC - Run the cells **one at a time, top to bottom** (click a cell, then press **Shift + Enter**).
 # MAGIC - Wait for a cell to finish (the spinner stops) before running the next one.
 # MAGIC - Every cell is safe to run again. If your session restarts, run Step 1 again and carry on.
 # MAGIC - Everything you create starts with your **user prefix** (your email made safe for object names,
 # MAGIC   e.g. `jane_doe_acme_com`), so you never collide with the other participants.
+# MAGIC - Your exercises are marked `# TODO:`. Replace the code under each one with your own.
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC # Part 1 · Set up, and define your pipeline and job
 
 # COMMAND ----------
 
@@ -42,7 +54,8 @@ print(f"Signed in as {lab.me}. Lab folder: {lab.lab_folder}. Catalog: {lab.catal
 
 # MAGIC %md
 # MAGIC ## Step 2 · See your names
-# MAGIC Shows your user prefix and the names of everything you will create.
+# MAGIC Shows your user prefix and the names of everything you will create. In the cells below, `lab.n` holds these
+# MAGIC names, for example `lab.n["landing"]` for your landing volume.
 
 # COMMAND ----------
 
@@ -77,22 +90,97 @@ display(dbutils.fs.ls(f"{lab.n['landing']}/patients"))
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## Step 5 · Create your pipeline and job
-# MAGIC - **Pipeline** `<user prefix>_patient_journey_pipeline`: a Lakeflow Spark Declarative Pipeline on
-# MAGIC   serverless compute that runs the Python files in `src/pipeline/transformations` of your lab folder.
-# MAGIC - **Job** `<user prefix>_patient_journey_job`: runs the pipeline, then the data quality report.
+# MAGIC ## Step 5 · Define your pipeline
+# MAGIC Your **pipeline** is a Lakeflow Spark Declarative Pipeline on serverless compute. Its definition says which
+# MAGIC code it runs (the Python files in `src/pipeline/transformations` of your lab folder), and the values that code
+# MAGIC reads with `spark.conf.get`: where your files land and the names of your schemas.
+# MAGIC
+# MAGIC Fill in the two exercises, then run the cell. It checks your definition before it creates (or updates) your
+# MAGIC pipeline: if something is missing, it says what to fix. Fix it and run the cell again.
 
 # COMMAND ----------
 
-created = lab.create_pipeline_and_job()
-displayHTML(Lab.links_html({k: v for k, v in created.items() if k not in ("pipeline_id", "job_id")}))
+pipeline = {
+    "name": lab.n["pipeline"],
+    "catalog": lab.catalog,
+    "schema": lab.n["bronze"],  # the default schema: the code names a schema for every table
+    "serverless": True,
+    "channel": "CURRENT",
+    "continuous": False,  # triggered: each update reads the new files, then stops
+    "development": False,
+    "root_path": f"{lab.lab_folder}/src/pipeline",  # the folder the pipeline editor shows
+    # TODO: the code the pipeline runs: a glob that includes every file in src/pipeline/transformations of your lab folder (lab.lab_folder)
+    "libraries": [],
+    # TODO: the values the code reads with spark.conf.get: landing_path (your landing volume), bronze_schema, silver_schema and gold_schema
+    "configuration": {},
+    "event_log": {"catalog": lab.catalog, "schema": lab.n["logs"], "name": lab.n["event_log_name"]},  # the report reads it
+    "tags": lab_tags(lab.n["prefix"]),  # the cleanup in Step 14 finds your pipeline by its tags
+}
+pipeline_id = lab.create_pipeline(pipeline)
 
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## Step 6 · Run the job
+# MAGIC ## Step 6 · Define your job
+# MAGIC Your **job** runs two tasks: first your pipeline, then the data quality report, which describes the pipeline's
+# MAGIC last update. The report must run even when the pipeline fails: that is when you need it most.
+# MAGIC
+# MAGIC Fill in the two exercises, then run the cell. Like Step 5, it checks your definition first.
+# MAGIC
+# MAGIC **Checkpoint 1.** When this cell shows your links, wait for your facilitator before Part 2.
+
+# COMMAND ----------
+
+job = {
+    "name": lab.n["job"],
+    "max_concurrent_runs": 1,
+    "queue": {"enabled": True},  # when many people run at once, a run waits for its turn instead of failing
+    "performance_target": "PERFORMANCE_OPTIMIZED",
+    "tags": lab_tags(lab.n["prefix"]),  # the cleanup finds your job by its tags
+    "tasks": [
+        # TODO: task 1, "patient_journey_tracking_pipeline": run your pipeline (a pipeline_task with your pipeline_id)
+        {
+            "task_key": "data_quality_report",
+            # TODO: run after task 1, even if the pipeline failed (depends_on and run_if)
+            "notebook_task": {
+                "notebook_path": f"{lab.lab_folder}/src/notebooks/data_quality_report",
+                "source": "WORKSPACE",
+                "base_parameters": lab.report_parameters(),  # your event log, and where to write the report
+            },
+        },
+    ],
+}
+lab.create_job(job)
+displayHTML(Lab.links_html(lab.links()))
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC # Part 2 · Write the pipeline, in the pipeline editor
+# MAGIC Open the **Pipeline** link from Step 6 and click **Edit pipeline**. Your pipeline opens in the pipeline editor,
+# MAGIC with its three files on the left. The participant guide (`docs/LAB_GUIDE.md`) walks you through each one.
+# MAGIC
+# MAGIC - **Step 7 · Bronze.** Open `01_bronze.py` and read it: bronze is given. Click **Run file**.
+# MAGIC   **Checkpoint 2.**
+# MAGIC - **Step 8 · Silver.** In `02_silver.py`, fill in the `# TODO:` exercises, then click **Run file**.
+# MAGIC   **Checkpoint 3.**
+# MAGIC - **Step 9 · Gold.** In `03_gold.py`, fill in the exercises, click **Run file**, then **Run pipeline**.
+# MAGIC   **Checkpoint 4.**
+# MAGIC
+# MAGIC If you change a bronze or silver file after its tables were built, use **Run file with full table refresh**:
+# MAGIC those are streaming tables, and a normal run only reads new files. Then come back here for Part 3.
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC # Part 3 · Run the job and explore the results
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC ## Step 10 · Run the job
 # MAGIC Starts your job and waits for it (usually 3 to 6 minutes; longer if many people start at once, runs
-# MAGIC queue automatically). While it runs, open the **Pipeline** link from Step 5 to watch the graph fill in.
+# MAGIC queue automatically): your pipeline, then the data quality report.
 
 # COMMAND ----------
 
@@ -102,12 +190,12 @@ displayHTML(Lab.links_html({"This job run": run["url"]}))
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## Step 7 · Check each layer, then look at the results
+# MAGIC ## Step 11 · Check each layer, then look at the results
 # MAGIC `lab.check()` compares each layer's row counts with those of the completed pipeline, and checks the exercises
 # MAGIC a row count can't see: silver's expectations and when each patient version starts. It names the first
-# MAGIC problem, with a hint. Fill in the exercises (the `# TODO` comments in `src/pipeline/transformations`) until
-# MAGIC every layer says OK. After you change a bronze or silver table (a streaming table), run
-# MAGIC `lab.run_job(full_refresh=True)`: a normal run only reads new files. Then run `lab.check()` again.
+# MAGIC problem, with a hint. Fix it in the pipeline editor, run the job again, and run `lab.check()` again until every
+# MAGIC layer says OK. After you change a bronze or silver table (a streaming table), run
+# MAGIC `lab.run_job(full_refresh=True)`: a normal run only reads new files.
 # MAGIC
 # MAGIC Below it: row counts per table, then the most common active **clinical disorders** (the SNOMED category
 # MAGIC `disorder`) among living patients. Edit the SQL and run it again to explore.
@@ -135,7 +223,7 @@ display(spark.sql(f"""
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## Step 8 · Read your data quality report
+# MAGIC ## Step 12 · Read your data quality report
 # MAGIC The job wrote the report twice: as an HTML file in your volume (shown below) and as a notebook in
 # MAGIC `<user prefix>_patient_journey_reports` in your home folder (link below). Once your `valid_gender` rule drops rows, expect
 # MAGIC **8 dropped rows** on `patients_silver`: those patients have gender `Male`/`Female` instead of `M`/`F`.
@@ -148,7 +236,7 @@ displayHTML(Lab.links_html({"Your report notebook": lab.report_notebook_link() o
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## Step 9 · Load a change batch and see the patient history (SCD Type 2)
+# MAGIC ## Step 13 · Load a change batch and see the patient history (SCD Type 2)
 # MAGIC Four patients moved to a new city. This adds their new records to your volume and runs the job again.
 # MAGIC The pipeline keeps **both** versions: the old row gets an end date, the new row is current.
 
@@ -162,7 +250,7 @@ display(lab.patient_history())
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## Step 10 · (Optional) Clean up
+# MAGIC ## Step 14 · (Optional) Clean up
 # MAGIC Only when your facilitator asks. Deletes **your** job, pipeline, tables, schemas and report folder, and
 # MAGIC nobody else's. Your lab folder stays. Change `I_AM_SURE` to `True`, then run the cell. Running it again is safe.
 

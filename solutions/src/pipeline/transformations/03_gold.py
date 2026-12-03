@@ -77,7 +77,7 @@ def active_conditions_summary():
             F.round(F.avg("age"), 1).alias("avg_patient_age"),
         )
         # TODO-STUB
-        # .select(  # stand-ins with the right names and types, so Step 7 runs: replace them
+        # .select(  # stand-ins with the right names and types, so Step 11 runs: replace them
         #     "condition_description",
         #     "condition_category",
         #     "city",

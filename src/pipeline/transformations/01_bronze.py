@@ -1,7 +1,7 @@
 # Bronze: raw patient and condition files from the landing volume, every column read as a
 # string (no type inference), plus ingestion time and file metadata.
-# The landing path and schema names come from the pipeline configuration
-# (Lab.pipeline_spec in lab/lab_helpers.py).
+# The landing path and schema names come from the pipeline configuration, which you set in the
+# pipeline definition (lab notebook, Step 5).
 
 from pyspark import pipelines as dp
 from pyspark.sql import functions as F

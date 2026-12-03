@@ -115,7 +115,7 @@ def conditions_silver():
     )
 
 
-# The change batch (lab notebook Step 9) is copied to the landing volume after the base files, so its file_time is
+# The change batch (lab notebook Step 13) is copied to the landing volume after the base files, so its file_time is
 # later than that of the base records it replaces, even after a full refresh.
 # The schema is declared so the table has the SCD Type 2 columns (__START_AT, __END_AT) even before a flow fills
 # it: gold reads __END_AT. Both are file times (file_time, the sequence_by column), so they have its type, TIMESTAMP.
