@@ -4,4 +4,4 @@ The sample data (about 63 MB) ships inside the lab files, and each participant's
 
 ## Considered options
 
-- **One shared, admin-staged volume per workspace**: one copy and a small content ZIP, but an extra setup step per Vocareum workspace and a different data path for the fork delivery.
+- **One shared, admin-staged volume per workspace**: one copy and a small content ZIP, but an extra setup step per Vocareum workspace and a different data path for the own-workspace delivery.

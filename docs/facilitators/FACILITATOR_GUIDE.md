@@ -1,6 +1,6 @@
 # Patient Journey Lab: facilitator guide
 
-How to run one delivery of the workshop, on Vocareum or as a fork delivery: what to set up before the session, how to lead it through its four checkpoints, and what to clean up after it. Participants follow the [lab guide](../LAB_GUIDE.md); keep it open too, since this guide refers to its steps.
+How to run one delivery of the workshop, on Vocareum or in the participants' own workspace: what to set up before the session, how to lead it through its four checkpoints, and what to clean up after it. Participants follow the [lab guide](../LAB_GUIDE.md); keep it open too, since this guide refers to its steps.
 
 This guide lives on `dev` only, like the solutions: the release strips `docs/facilitators/` from `main`, so participants never see it. The code under each checkpoint is filled in from `solutions/` by `make skeleton`. Don't edit it between the `<!-- solution: … -->` and `<!-- end solution -->` lines: edit the solution, then run `make skeleton`.
 
@@ -9,11 +9,11 @@ This guide lives on `dev` only, like the solutions: the release strips `docs/fac
 ### Both deliveries
 
 - **Run the lab yourself**, from Step 1 to Step 14, as the kind of user participants will be (not a workspace admin), in the same workspace or on the same Vocareum course. Do Part 2 in the pipeline editor the way participants will, with **Run file** on each file, and check that the graph shows the row counts below at each checkpoint.
-- **Know the release** you're delivering. Participants get the lab files of one release tag: the newest one on `main` for a fork delivery, and the one you deploy on Vocareum.
+- **Know the release** you're delivering. Participants get the lab files of one release tag: the newest one on `main` for an own-workspace delivery, and the one you deploy on Vocareum.
 
-### Fork delivery
+### Own-workspace delivery
 
-Each participant forks the repository and opens their fork as a Git folder in the workspace. Check in that workspace, for the participants' accounts or their group:
+Each participant gets the lab files into the workspace one of two ways: they fork the repository and open their fork as a Git folder, or they download the repository as a ZIP and import it into their home folder. Use the ZIP import where Git folders aren't available. Check in that workspace, for the participants' accounts or their group:
 
 - **The lab catalog:** they have `USE CATALOG` and `CREATE SCHEMA` on it. Tell them its name if it isn't their workspace's current catalog: they type it into the catalog box in Step 1.
 
@@ -22,9 +22,9 @@ Each participant forks the repository and opens their fork as a Git folder in th
   ```
 
 - **Serverless compute:** their access to serverless ("Default Automated Compute") hasn't been removed. The notebook, the pipeline and the job all run on serverless.
-- **Git folders:** if the workspace has a Git URL allowlist, it includes `github.com`.
+- **Git folders:** if participants will use a Git folder and the workspace has a Git URL allowlist, the allowlist includes `github.com`. Participants who import the ZIP don't need Git folders.
 
-Then **test one clone and one setup run** as a participant: fork, create the Git folder, and run Steps 1 to 6. This catches each of the three problems above before the room does.
+Then **test one clone and one setup run** as a participant: fork and create the Git folder (or import the ZIP), and run Steps 1 to 6. This catches each of the three problems above before the room does.
 
 ### Vocareum delivery
 
@@ -175,10 +175,10 @@ No checkpoint. Step 11's `lab.check()` is where every participant confirms the w
 
 ### Don't change `main` during a session
 
-Don't push fixes to `main` while a delivery is running. Fix a problem live, in the participant's own files or in a cell, and ship the fix in a release after the delivery. A fork participant's lab files hold the exercises they filled in, so a sync during the session would give them merge conflicts. The lab guide tells them not to sync their fork during a session.
+Don't push fixes to `main` while a delivery is running. Fix a problem live, in the participant's own files or in a cell, and ship the fix in a release after the delivery. A participant's lab files hold the exercises they filled in, so a sync of a forked Git folder during the session would give them merge conflicts. The lab guide tells them not to sync their fork during a session.
 
 ## After the session
 
-- **Fork delivery:** ask each participant to run Step 14 (`I_AM_SURE = True`). It deletes exactly their lab objects (job, pipeline, schemas with their tables and landing volume, reports folder) and keeps their lab folder and fork. To find what's left, look for pipelines and jobs tagged `lab: patient-journey-lab` (the `user_prefix` tag names the participant), schemas named `<user prefix>_patient_journey_*` in the lab catalog, and `<user prefix>_patient_journey_reports` folders in home folders.
+- **Own-workspace delivery:** ask each participant to run Step 14 (`I_AM_SURE = True`). It deletes exactly their lab objects (job, pipeline, schemas with their tables and landing volume, reports folder) and keeps their lab folder (and their fork, if they used one). To find what's left, look for pipelines and jobs tagged `lab: patient-journey-lab` (the `user_prefix` tag names the participant), schemas named `<user prefix>_patient_journey_*` in the lab catalog, and `<user prefix>_patient_journey_reports` folders in home folders.
 - **Vocareum delivery:** ending a session (or its expiry) runs Vocareum's session end, because the part's `endlab` is `terminate`. As far as we know, it deletes the participant's catalog, with their schemas, tables and landing volume, and removes them from the workspace, but keeps their pipeline and job definitions. The custom session end (#13) will delete those and confirm the rest. Until then, ask participants to run Step 14 before they end their session.
 - **Ship what you fixed live** in the next release, then deploy it on Vocareum before the next delivery.

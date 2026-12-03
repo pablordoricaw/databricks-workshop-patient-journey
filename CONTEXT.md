@@ -19,22 +19,22 @@ _Avoid_: Developer, author
 ## Delivering the workshop
 
 **Delivery**:
-One way of getting the workshop to participants. There are exactly two: the Vocareum delivery and the fork delivery.
+One way of getting the workshop to participants. There are exactly two: the Vocareum delivery and the own-workspace delivery.
 _Avoid_: Mode, track, flavor
 
 **Vocareum delivery**:
 A delivery where Vocareum provisions the workspace and gives each participant their own catalog; the lab files arrive in the content ZIP.
 
-**Fork delivery**:
-A delivery where the participant forks the repository and opens it as a Git folder in a workspace of their own or their organization's.
-_Avoid_: GitHub delivery, self-paced delivery
+**Own-workspace delivery**:
+A delivery in a workspace of the participant's own or their organization's. The participant gets the lab files either by forking the repository and opening the fork as a Git folder, or by importing the repository as a ZIP.
+_Avoid_: Fork delivery, GitHub delivery, self-paced delivery
 
 **Lab files**:
 The single set of files every participant gets, whatever the delivery: the lab notebooks, helpers, pipeline code and sample data. It is what the `main` branch holds.
 _Avoid_: Participant tree, courseware
 
 **Lab folder**:
-The copy of the lab files in a participant's own workspace home folder, `databricks-workshop-patient-journey`.
+The copy of the lab files in a participant's own workspace home folder, usually `databricks-workshop-patient-journey`. Its name can differ, for example after a ZIP import, and the lab doesn't depend on it.
 _Avoid_: Lab home, repo folder
 
 **Content ZIP**:
@@ -47,7 +47,7 @@ _Avoid_: Assignment materials
 ## The lab
 
 **Lab catalog**:
-The Unity Catalog catalog a participant builds in: their own catalog on Vocareum, or one they choose (possibly shared) in a fork delivery.
+The Unity Catalog catalog a participant builds in: their own catalog on Vocareum, or one they choose (possibly shared) in an own-workspace delivery.
 
 **User prefix**:
 The participant's email address made safe for object names, put in front of every lab object so participants never collide, even in a shared lab catalog.
