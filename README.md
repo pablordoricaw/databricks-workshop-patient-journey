@@ -11,15 +11,7 @@ The data is [Synthea](https://synthetichealth.github.io/synthea/) synthetic EHR 
 
 ## Workshop Dataflow
 
-```mermaid
-flowchart LR
-    files["Patient and condition<br/>CSV files"] --> landing[("Landing volume<br/>(Unity Catalog)")]
-    landing --> bronze["Bronze<br/>raw strings + _metadata"]
-    bronze --> silver["Silver<br/>typed, validated,<br/>SCD Type 2 history"]
-    silver --> gold["Gold<br/>patients × conditions,<br/>active conditions by city"]
-    gold -.-> events[("Pipeline<br/>event log")]
-    events --> report["Data quality report<br/>HTML + notebook"]
-```
+![Workshop dataflow: patient and condition CSV files land in a Unity Catalog volume; the pipeline builds bronze, silver and gold; every update writes to the pipeline event log, which the job turns into the data quality report (HTML, Markdown and notebook)](assets/diagrams/workshop-dataflow.png)
 
 You start with the data files in your **landing volume**. The pipeline reads them with Auto Loader into **bronze** (exactly as they arrive), types and checks them in **silver** with data quality expectations and an AUTO CDC flow that keeps every version of each patient, and builds the analytics in **gold**. Every update writes to the pipeline's **event log**, and the job's second task turns that log into a **data quality report**.
 

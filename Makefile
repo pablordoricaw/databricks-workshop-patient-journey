@@ -9,9 +9,9 @@ INTEGRATION_BRANCH := dev
 RELEASE_BRANCH := main
 
 # Paths that exist on `dev` but must not ship on `main`.
-MAINTAINER_ONLY := AGENTS.md CLAUDE.md CONTEXT.md docs/agents docs/adr docs/facilitators vocareum solutions scripts/skeleton.py scripts/vocareum.py tests/test_skeleton.py tests/test_pipeline.py tests/test_definitions.py tests/test_vocareum.py Makefile .version
+MAINTAINER_ONLY := AGENTS.md CLAUDE.md CONTEXT.md docs/architecture.md docs/agents docs/adr docs/facilitators vocareum solutions scripts/skeleton.py scripts/vocareum.py tests/test_skeleton.py tests/test_pipeline.py tests/test_definitions.py tests/test_vocareum.py Makefile .version
 # Participant-facing paths that must still exist on `main` after the strip.
-RELEASE_REQUIRED := README.md docs/LAB_GUIDE.md lab lab/pipeline/transformations
+RELEASE_REQUIRED := README.md docs/LAB_GUIDE.md lab lab/pipeline/transformations assets/diagrams/workshop-dataflow.png
 
 # The worktree that has `main` checked out. Override with `make <target> RELEASE_DIR=<path>`.
 RELEASE_DIR ?= $(shell git worktree list --porcelain | awk '/^worktree /{w=substr($$0,10)} $$0=="branch refs/heads/$(RELEASE_BRANCH)"{print w; exit}')
